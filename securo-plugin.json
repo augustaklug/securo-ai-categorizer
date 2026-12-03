@@ -1,0 +1,328 @@
+{
+  "id": "augustaklug/securo-ai-categorizer",
+  "name": {
+    "en": "AI categorizer",
+    "pt-BR": "Categorizador por IA"
+  },
+  "description": {
+    "en": "Suggests a category for transactions that have none, with a language model of your choice (OpenRouter, OpenAI, Anthropic or Google Gemini) and your own API key. Each suggestion is applied, flagged and tagged, so you review it in the flagged list.",
+    "pt-BR": "Sugere a categoria das transações que não têm nenhuma, com um modelo de linguagem à sua escolha (OpenRouter, OpenAI, Anthropic ou Google Gemini) e a sua própria chave de API. Cada sugestão é aplicada, sinalizada e marcada com uma tag, para você revisar na lista de sinalizadas."
+  },
+  "version": "0.1.0",
+  "repository": "https://github.com/augustaklug/securo-ai-categorizer",
+  "license": "AGPL-3.0-only",
+  "min_securo_version": "0.24.0",
+  "runtime": {
+    "entrypoint": "aicat.plugin:plugin"
+  },
+  "network": [
+    {
+      "host": "openrouter.ai",
+      "purpose": {
+        "en": "Only for a connection that uses OpenRouter: the description, date, amount, currency and type of each transaction with no category, your category names and examples of descriptions you already categorized go to the model you chose. Also lists the models your key can use.",
+        "pt-BR": "Só para uma conexão que usa OpenRouter: a descrição, a data, o valor, a moeda e o tipo de cada transação sem categoria, os nomes das suas categorias e exemplos de descrições que você já categorizou vão para o modelo escolhido. Também lista os modelos que a sua chave pode usar."
+      }
+    },
+    {
+      "host": "api.openai.com",
+      "purpose": {
+        "en": "Only for a connection that uses OpenAI: the description, date, amount, currency and type of each transaction with no category, your category names and examples of descriptions you already categorized go to the model you chose. Also lists the models your key can use.",
+        "pt-BR": "Só para uma conexão que usa OpenAI: a descrição, a data, o valor, a moeda e o tipo de cada transação sem categoria, os nomes das suas categorias e exemplos de descrições que você já categorizou vão para o modelo escolhido. Também lista os modelos que a sua chave pode usar."
+      }
+    },
+    {
+      "host": "api.anthropic.com",
+      "purpose": {
+        "en": "Only for a connection that uses Anthropic: the description, date, amount, currency and type of each transaction with no category, your category names and examples of descriptions you already categorized go to the model you chose. Also lists the models your key can use.",
+        "pt-BR": "Só para uma conexão que usa Anthropic: a descrição, a data, o valor, a moeda e o tipo de cada transação sem categoria, os nomes das suas categorias e exemplos de descrições que você já categorizou vão para o modelo escolhido. Também lista os modelos que a sua chave pode usar."
+      }
+    },
+    {
+      "host": "generativelanguage.googleapis.com",
+      "purpose": {
+        "en": "Only for a connection that uses Google Gemini: the description, date, amount, currency and type of each transaction with no category, your category names and examples of descriptions you already categorized go to the model you chose. Also lists the models your key can use.",
+        "pt-BR": "Só para uma conexão que usa Google Gemini: a descrição, a data, o valor, a moeda e o tipo de cada transação sem categoria, os nomes das suas categorias e exemplos de descrições que você já categorizou vão para o modelo escolhido. Também lista os modelos que a sua chave pode usar."
+      }
+    }
+  ],
+  "api_scopes": [
+    {
+      "scope": "transactions:write",
+      "purpose": {
+        "en": "Reads transactions (the ones with no category, and recent categorized ones as examples) and writes the suggested category, the flag with the model's reason and the tag.",
+        "pt-BR": "Lê as transações (as sem categoria, e as recentes já categorizadas como exemplos) e grava a categoria sugerida, a sinalização com o motivo do modelo e a tag."
+      }
+    },
+    {
+      "scope": "categories:read",
+      "purpose": {
+        "en": "Reads the names of your categories and groups, the only ones the model may choose from.",
+        "pt-BR": "Lê os nomes das suas categorias e grupos, os únicos que o modelo pode escolher."
+      }
+    }
+  ],
+  "contributes": {
+    "integrations": [
+      {
+        "key": "openrouter",
+        "name": "OpenRouter",
+        "description": {
+          "en": "One key for models from many companies (OpenAI, Anthropic, Google, Mistral and others), billed by OpenRouter. Type the model's id as the provider writes it, or ? to list the models the key can use (?text searches). Every hour, transactions with no category are sent to the model; its choice is applied, flagged for your review and tagged.",
+          "pt-BR": "Uma chave para modelos de várias empresas (OpenAI, Anthropic, Google, Mistral e outras), cobrada pela OpenRouter. Digite o id do modelo como o provedor escreve, ou ? para listar os modelos que a chave pode usar (?texto procura). A cada hora, as transações sem categoria vão para o modelo; a escolha dele é aplicada, sinalizada para sua revisão e marcada com a tag."
+        },
+        "auth": "credentials",
+        "fields": [
+          {
+            "key": "api_key",
+            "label": {
+              "en": "OpenRouter API key",
+              "pt-BR": "Chave de API da OpenRouter"
+            },
+            "secret": true
+          },
+          {
+            "key": "model",
+            "label": {
+              "en": "Model (type ? to list)",
+              "pt-BR": "Modelo (digite ? para listar)"
+            }
+          },
+          {
+            "key": "strong_model",
+            "label": {
+              "en": "Second model, for what the first can't decide",
+              "pt-BR": "Segundo modelo, para o que o primeiro não decidir"
+            },
+            "required": false
+          },
+          {
+            "key": "tag",
+            "label": {
+              "en": "Tag for transactions the AI has seen (default: ai)",
+              "pt-BR": "Tag das transações que a IA já viu (padrão: ai)"
+            },
+            "required": false
+          },
+          {
+            "key": "daily_limit",
+            "label": {
+              "en": "Most transactions sent per day (default: 500)",
+              "pt-BR": "Máximo de transações enviadas por dia (padrão: 500)"
+            },
+            "required": false
+          }
+        ],
+        "routines": [
+          {
+            "key": "categorize",
+            "name": {
+              "en": "Categorize new transactions",
+              "pt-BR": "Categorizar transações novas"
+            },
+            "description": {
+              "en": "Sends transactions with no category to the model and writes its suggestions.",
+              "pt-BR": "Envia as transações sem categoria ao modelo e grava as sugestões."
+            },
+            "every_minutes": 60,
+            "timeout_seconds": 600
+          }
+        ]
+      },
+      {
+        "key": "openai",
+        "name": "OpenAI",
+        "description": {
+          "en": "OpenAI's models, with a key from platform.openai.com, billed by OpenAI. Type the model's id as the provider writes it, or ? to list the models the key can use (?text searches). Every hour, transactions with no category are sent to the model; its choice is applied, flagged for your review and tagged.",
+          "pt-BR": "Modelos da OpenAI, com uma chave de platform.openai.com, cobrada pela OpenAI. Digite o id do modelo como o provedor escreve, ou ? para listar os modelos que a chave pode usar (?texto procura). A cada hora, as transações sem categoria vão para o modelo; a escolha dele é aplicada, sinalizada para sua revisão e marcada com a tag."
+        },
+        "auth": "credentials",
+        "fields": [
+          {
+            "key": "api_key",
+            "label": {
+              "en": "OpenAI API key",
+              "pt-BR": "Chave de API da OpenAI"
+            },
+            "secret": true
+          },
+          {
+            "key": "model",
+            "label": {
+              "en": "Model (type ? to list)",
+              "pt-BR": "Modelo (digite ? para listar)"
+            }
+          },
+          {
+            "key": "strong_model",
+            "label": {
+              "en": "Second model, for what the first can't decide",
+              "pt-BR": "Segundo modelo, para o que o primeiro não decidir"
+            },
+            "required": false
+          },
+          {
+            "key": "tag",
+            "label": {
+              "en": "Tag for transactions the AI has seen (default: ai)",
+              "pt-BR": "Tag das transações que a IA já viu (padrão: ai)"
+            },
+            "required": false
+          },
+          {
+            "key": "daily_limit",
+            "label": {
+              "en": "Most transactions sent per day (default: 500)",
+              "pt-BR": "Máximo de transações enviadas por dia (padrão: 500)"
+            },
+            "required": false
+          }
+        ],
+        "routines": [
+          {
+            "key": "categorize",
+            "name": {
+              "en": "Categorize new transactions",
+              "pt-BR": "Categorizar transações novas"
+            },
+            "description": {
+              "en": "Sends transactions with no category to the model and writes its suggestions.",
+              "pt-BR": "Envia as transações sem categoria ao modelo e grava as sugestões."
+            },
+            "every_minutes": 60,
+            "timeout_seconds": 600
+          }
+        ]
+      },
+      {
+        "key": "anthropic",
+        "name": "Anthropic (Claude)",
+        "description": {
+          "en": "Anthropic's Claude models, with a key from the Claude Console, billed by Anthropic. Type the model's id as the provider writes it, or ? to list the models the key can use (?text searches). Every hour, transactions with no category are sent to the model; its choice is applied, flagged for your review and tagged.",
+          "pt-BR": "Modelos Claude da Anthropic, com uma chave do Claude Console, cobrada pela Anthropic. Digite o id do modelo como o provedor escreve, ou ? para listar os modelos que a chave pode usar (?texto procura). A cada hora, as transações sem categoria vão para o modelo; a escolha dele é aplicada, sinalizada para sua revisão e marcada com a tag."
+        },
+        "auth": "credentials",
+        "fields": [
+          {
+            "key": "api_key",
+            "label": {
+              "en": "Anthropic API key",
+              "pt-BR": "Chave de API da Anthropic"
+            },
+            "secret": true
+          },
+          {
+            "key": "model",
+            "label": {
+              "en": "Model (type ? to list)",
+              "pt-BR": "Modelo (digite ? para listar)"
+            }
+          },
+          {
+            "key": "strong_model",
+            "label": {
+              "en": "Second model, for what the first can't decide",
+              "pt-BR": "Segundo modelo, para o que o primeiro não decidir"
+            },
+            "required": false
+          },
+          {
+            "key": "tag",
+            "label": {
+              "en": "Tag for transactions the AI has seen (default: ai)",
+              "pt-BR": "Tag das transações que a IA já viu (padrão: ai)"
+            },
+            "required": false
+          },
+          {
+            "key": "daily_limit",
+            "label": {
+              "en": "Most transactions sent per day (default: 500)",
+              "pt-BR": "Máximo de transações enviadas por dia (padrão: 500)"
+            },
+            "required": false
+          }
+        ],
+        "routines": [
+          {
+            "key": "categorize",
+            "name": {
+              "en": "Categorize new transactions",
+              "pt-BR": "Categorizar transações novas"
+            },
+            "description": {
+              "en": "Sends transactions with no category to the model and writes its suggestions.",
+              "pt-BR": "Envia as transações sem categoria ao modelo e grava as sugestões."
+            },
+            "every_minutes": 60,
+            "timeout_seconds": 600
+          }
+        ]
+      },
+      {
+        "key": "gemini",
+        "name": "Google Gemini",
+        "description": {
+          "en": "Google's Gemini models, with a key from Google AI Studio, billed by Google. Type the model's id as the provider writes it, or ? to list the models the key can use (?text searches). Every hour, transactions with no category are sent to the model; its choice is applied, flagged for your review and tagged.",
+          "pt-BR": "Modelos Gemini do Google, com uma chave do Google AI Studio, cobrada pelo Google. Digite o id do modelo como o provedor escreve, ou ? para listar os modelos que a chave pode usar (?texto procura). A cada hora, as transações sem categoria vão para o modelo; a escolha dele é aplicada, sinalizada para sua revisão e marcada com a tag."
+        },
+        "auth": "credentials",
+        "fields": [
+          {
+            "key": "api_key",
+            "label": {
+              "en": "Google Gemini API key",
+              "pt-BR": "Chave de API do Google AI Studio"
+            },
+            "secret": true
+          },
+          {
+            "key": "model",
+            "label": {
+              "en": "Model (type ? to list)",
+              "pt-BR": "Modelo (digite ? para listar)"
+            }
+          },
+          {
+            "key": "strong_model",
+            "label": {
+              "en": "Second model, for what the first can't decide",
+              "pt-BR": "Segundo modelo, para o que o primeiro não decidir"
+            },
+            "required": false
+          },
+          {
+            "key": "tag",
+            "label": {
+              "en": "Tag for transactions the AI has seen (default: ai)",
+              "pt-BR": "Tag das transações que a IA já viu (padrão: ai)"
+            },
+            "required": false
+          },
+          {
+            "key": "daily_limit",
+            "label": {
+              "en": "Most transactions sent per day (default: 500)",
+              "pt-BR": "Máximo de transações enviadas por dia (padrão: 500)"
+            },
+            "required": false
+          }
+        ],
+        "routines": [
+          {
+            "key": "categorize",
+            "name": {
+              "en": "Categorize new transactions",
+              "pt-BR": "Categorizar transações novas"
+            },
+            "description": {
+              "en": "Sends transactions with no category to the model and writes its suggestions.",
+              "pt-BR": "Envia as transações sem categoria ao modelo e grava as sugestões."
+            },
+            "every_minutes": 60,
+            "timeout_seconds": 600
+          }
+        ]
+      }
+    ]
+  }
+}
