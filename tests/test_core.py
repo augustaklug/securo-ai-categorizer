@@ -69,3 +69,18 @@ def test_flag_note_says_what_happened():
     assert core.flag_note("ia", new) == '[ia +] "Renda > Rendimentos": juros'
     assert core.flag_note("ia", none) == "[ia ?]"
     assert len(core.flag_note("ia", core.Suggestion("a", "1", "x", 0.9, "r" * 900))) <= 500
+
+
+def test_a_category_is_found_however_the_model_wrote_it():
+    cats = [core.CategoryOption("1", "Salário & Renda", "Renda"), core.CategoryOption("2", "Mercado", "Dia a dia"),
+            core.CategoryOption("3", "Mercadorias", "Negócio")]
+    def named(name):
+        answer = json.dumps({"items": [{"n": 1, "category": name, "new_category": None, "confidence": 0.9, "reason": "x"}]})
+        return core.parse_answer(answer, ["a"], cats)[0]
+    for name in ["Renda > Salário & Renda", "Salário e Renda", "Renda > Salário &amp; Renda", "Renda: Salário & Renda",
+                 "Renda / Salário & Renda", "- Renda > Salário & Renda", "Renda>Salário & Renda", "Salario & Renda.",
+                 "Renda > Salário & Renda (transfer)", "Renda - Salário & Renda"]:
+        assert named(name).category_id == "1", name
+    assert named("Mercado").category_id == "2" and named("Mercadorias").category_id == "3"
+    lost = named("Lazer")
+    assert lost.category_id is None and lost.new_category == "Lazer"

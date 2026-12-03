@@ -46,6 +46,11 @@ def own_note(tx: dict, tag: str) -> bool:
     return bool(tx.get("is_flagged")) and str(tx.get("flag_note") or "").startswith(f"[{tag} ")
 
 
+def unanswered(tx: dict, tag: str) -> bool:
+    """The plugin's note says the model had no answer (`[ai ?]`)."""
+    return bool(tx.get("is_flagged")) and str(tx.get("flag_note") or "").startswith(f"[{tag} ?]")
+
+
 class Securo:
     def __init__(self, api_url: str, token: str, workspace_id: str = "", transport: Transport = urllib_transport):
         if not api_url or not token:
@@ -117,7 +122,7 @@ class Securo:
                 or tx.get("is_ignored")
                 or tx.get("is_shared")
                 or tx.get("source") in SKIP_SOURCES
-                or (has_tag(tx.get("notes"), tag) and not (again and own_note(tx, tag)))
+                or (has_tag(tx.get("notes"), tag) and not (again and unanswered(tx, tag)))
             ):
                 continue
             raw[tx["id"]] = tx

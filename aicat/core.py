@@ -4,6 +4,8 @@ No network and nothing of Securo here, so it can be tested alone.
 """
 from __future__ import annotations
 
+import difflib
+import html
 import json
 import re
 import unicodedata
@@ -173,16 +175,49 @@ def build_user_prompt(
     return "\n".join(parts)
 
 
-def _category_index(categories: Sequence[CategoryOption]) -> dict[str, Optional[CategoryOption]]:
-    """Folded name -> category. A bare name two categories share resolves to none."""
-    index: dict[str, Optional[CategoryOption]] = {fold(cat.label): cat for cat in categories}
-    by_name: dict[str, list[CategoryOption]] = {}
-    for cat in categories:
-        by_name.setdefault(fold(cat.name), []).append(cat)
-    for key, cats in by_name.items():
-        if key not in index:  # the full label always decides first
-            index[key] = cats[0] if len(cats) == 1 else None
-    return index
+def _key(text: str) -> str:
+    """A name reduced to its letters and digits, so punctuation and spacing don't matter."""
+    return re.sub(r"[\W_]+", "", fold(html.unescape(text or "")))
+
+
+class _Categories:
+    """Finds the category a model named, however it wrote the name.
+
+    Models copy the list loosely: another separator after the group, "e" for
+    "&", an HTML entity, the "(transfer)" mark, a bullet, a final dot. The
+    full label decides first, then the bare name, then the closest of either;
+    a name two categories share, or one close to two, resolves to none.
+    """
+
+    def __init__(self, categories: Sequence[CategoryOption]):
+        self._index: dict[str, Optional[CategoryOption]] = {_key(cat.label): cat for cat in categories}
+        by_name: dict[str, list[CategoryOption]] = {}
+        for cat in categories:
+            by_name.setdefault(_key(cat.name), []).append(cat)
+        for key, cats in by_name.items():
+            if key not in self._index:  # the full label always decides first
+                self._index[key] = cats[0] if len(cats) == 1 else None
+
+    def find(self, name: str) -> Optional[CategoryOption]:
+        name = re.sub(r"\s*\(transfer\)\s*$", "", html.unescape(name or ""), flags=re.I)
+        tries = [name]
+        # What follows the last separator, when the group came written another way.
+        parts = re.split(r"\s*(?:>|/|:|\||→|»| - | – )\s*", name)
+        if len(parts) > 1:
+            tries.append(parts[-1])
+        for text in tries:
+            key = _key(text)
+            if key in self._index:
+                return self._index[key]
+        for text in tries:
+            key = _key(text)
+            if len(key) < 4:
+                continue
+            close = difflib.get_close_matches(key, list(self._index), n=2, cutoff=0.85)
+            found = {id(self._index[k]): self._index[k] for k in close if self._index[k] is not None}
+            if len(found) == 1 and len(close) == len([k for k in close if self._index[k] is not None]):
+                return next(iter(found.values()))
+        return None
 
 
 def _load_json(text: str) -> dict[str, Any]:
@@ -214,7 +249,7 @@ def parse_answer(text: str, tx_ids: Sequence[str], categories: Sequence[Category
     data = _load_json(text)
     if not isinstance(data.get("items"), list):
         raise ValueError("the answer has no items")
-    index = _category_index(categories)
+    index = _Categories(categories)
     found: dict[int, Suggestion] = {}
     for item in data["items"]:
         if not isinstance(item, dict):
@@ -223,7 +258,7 @@ def parse_answer(text: str, tx_ids: Sequence[str], categories: Sequence[Category
         if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= len(tx_ids) or n in found:
             continue
         name = item.get("category")
-        category = index.get(fold(name)) if isinstance(name, str) else None
+        category = index.find(name) if isinstance(name, str) else None
         try:
             confidence = float(item.get("confidence") or 0)
         except (TypeError, ValueError):
@@ -231,8 +266,11 @@ def parse_answer(text: str, tx_ids: Sequence[str], categories: Sequence[Category
         proposed = item.get("new_category")
         proposed = one_line(proposed, 60) if isinstance(proposed, str) and not category else ""
         # A "new" category that is in the list after all is just that category.
-        if proposed and index.get(fold(proposed)):
-            category, proposed = index[fold(proposed)], ""
+        if proposed and index.find(proposed):
+            category, proposed = index.find(proposed), ""
+        # A name that is not in the list is shown as the model wrote it, never dropped.
+        if not category and not proposed and isinstance(name, str):
+            proposed = one_line(name, 60)
         found[n] = Suggestion(
             transaction_id=tx_ids[n - 1],
             category_id=category.id if category else None,
