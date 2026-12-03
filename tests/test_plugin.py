@@ -124,10 +124,26 @@ def test_the_daily_limit_caps_what_is_sent(plugin, world):
     world.llm.rule("PADARIA", MERCADO)
     state = run(plugin, context(daily_limit="4"))
     assert state["sent_today"] == 4 and sum(1 for r in world.securo.rows.values() if r["category_id"]) == 4
-    state = run(plugin, context(daily_limit="4"), state)
+    scheduled = {"routine": "categorize", "state": state, "last_run_at": "2020-01-01T00:00:00+00:00"}
+    state = plugin.routine(scheduled, context(daily_limit="4"))["state"]
     assert state["last"] == {"at": "2026-12-03", "note": "daily limit reached"} and len(world.llm.requests) == 1
     plugin.today = lambda: "2026-12-04"
     assert run(plugin, context(daily_limit="4"), state)["sent_today"] == 4
+
+
+def test_run_now_says_so_when_the_daily_limit_is_spent(plugin, world):
+    """Ending quietly looked like a run that worked: the person pressed "Run now" and nothing changed."""
+    world.securo.add(*(tx(f"t{n}", f"PADARIA {n}") for n in range(6)))
+    world.llm.rule("PADARIA", MERCADO)
+    state = run(plugin, context(daily_limit="4"))
+    with pytest.raises(PluginError, match=r"daily limit reached: 4 rows already sent today.*again at 00:00 UTC; .*raise the daily limit"):
+        run(plugin, context(daily_limit="4"), state)
+    plugin.now = staticmethod(lambda: dt.datetime(2026, 12, 3, 19, 30, tzinfo=dt.timezone.utc))
+    just_now = {"routine": "categorize", "state": state, "last_run_at": "2026-12-03T19:10:00+00:00"}
+    with pytest.raises(PluginError, match=r"again at 00:00 UTC \(21:00 in the daily time's zone\)"):
+        plugin.routine(just_now, context(daily_limit="4", run_at="06:00 -03:00"))
+    assert len(world.llm.requests) == 1
+    assert run(plugin, context(daily_limit="10"), state)["sent_today"] == 6  # a higher limit sends the rest
 
 
 def test_question_mark_lists_models_instead_of_running(plugin, world):
@@ -332,3 +348,36 @@ def test_a_daily_time_that_cannot_be_read_says_how_to_write_it(plugin, world, ty
 @pytest.mark.parametrize("typed", ["06:00", "6:05", "6h", "06:00 -03:00", "06:00 UTC-3", "18:30 +0530", "06:00 utc"])
 def test_the_ways_a_daily_time_can_be_written(plugin, world, typed):
     run(plugin, context(run_at=typed))
+
+
+def test_below_the_minimum_confidence_the_category_is_named_not_applied(plugin, world):
+    world.securo.add(tx("sure", "PADARIA REAL"), tx("guess", "LOJA 123"))
+    world.llm.rule("PADARIA", MERCADO, 0.92).rule("LOJA", TRANSPORTE, 0.6)
+    state = run(plugin, context(min_confidence="70"))
+    sure, guess = world.securo.rows["sure"], world.securo.rows["guess"]
+    assert (sure["category_id"], sure["flag_note"]) == (FOOD, "[ai 92%] viu PADARIA REAL")
+    assert (guess["category_id"], guess["is_flagged"], guess["notes"]) == (None, True, "#ai")
+    assert guess["flag_note"] == '[ai 60%?] "Dia a dia > Transporte": viu LOJA 123'
+    assert (state["last"]["categorized"], state["last"]["unsure"]) == (1, 1)
+    run(plugin, context(min_confidence="70"), state)
+    assert len(world.llm.requests) == 1  # the tag still says it was seen: not paid for twice
+
+
+def test_the_second_model_gets_what_is_below_the_minimum_confidence(plugin, world):
+    world.securo.add(tx("a", "LOJA 123"))
+    world.llm.rule("LOJA", MERCADO, 0.6).rule("LOJA", TRANSPORTE, 0.9, model="openai/gpt-big")
+    run(plugin, context(strong_model="openai/gpt-big", min_confidence="80%"))
+    assert len(world.llm.requests) == 2 and world.securo.rows["a"]["category_id"] == TRANSPORT
+
+
+def test_no_minimum_confidence_applies_every_guess_as_before(plugin, world):
+    world.securo.add(tx("a", "LOJA 123"))
+    world.llm.rule("LOJA", MERCADO, 0.2)
+    run(plugin)
+    assert world.securo.rows["a"]["category_id"] == FOOD and world.securo.rows["a"]["flag_note"].startswith("[ai 20%] ")
+
+
+@pytest.mark.parametrize("typed", ["101", "0.7", "alta", "-5"])
+def test_a_minimum_confidence_that_is_not_a_percentage_is_refused(plugin, world, typed):
+    with pytest.raises(PluginError, match="minimum confidence must be a whole number from 0 to 100"):
+        run(plugin, context(min_confidence=typed))

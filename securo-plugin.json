@@ -8,7 +8,7 @@
     "en": "Suggests a category for transactions that have none, with a language model of your choice (OpenRouter, OpenAI, Anthropic or Google Gemini) and your own API key. Each suggestion is applied, flagged and tagged, so you review it in the flagged list.",
     "pt-BR": "Sugere a categoria das transações que não têm nenhuma, com um modelo de linguagem à sua escolha (OpenRouter, OpenAI, Anthropic ou Google Gemini) e a sua própria chave de API. Cada sugestão é aplicada, sinalizada e marcada com uma tag, para você revisar na lista de sinalizadas."
   },
-  "version": "0.3.0",
+  "version": "0.4.0",
   "repository": "https://github.com/augustaklug/securo-ai-categorizer",
   "license": "AGPL-3.0-only",
   "min_securo_version": "0.24.0",
@@ -104,6 +104,14 @@
             "required": false
           },
           {
+            "key": "min_confidence",
+            "label": {
+              "en": "Minimum confidence to apply, 0 to 100 (empty: always)",
+              "pt-BR": "Confiança mínima para aplicar, 0 a 100 (vazio: sempre)"
+            },
+            "required": false
+          },
+          {
             "key": "daily_limit",
             "label": {
               "en": "Transactions per day (default: 500)",
@@ -173,6 +181,14 @@
             "label": {
               "en": "Tag for rows already seen (default: ai)",
               "pt-BR": "Tag das já vistas (padrão: ai)"
+            },
+            "required": false
+          },
+          {
+            "key": "min_confidence",
+            "label": {
+              "en": "Minimum confidence to apply, 0 to 100 (empty: always)",
+              "pt-BR": "Confiança mínima para aplicar, 0 a 100 (vazio: sempre)"
             },
             "required": false
           },
@@ -250,6 +266,14 @@
             "required": false
           },
           {
+            "key": "min_confidence",
+            "label": {
+              "en": "Minimum confidence to apply, 0 to 100 (empty: always)",
+              "pt-BR": "Confiança mínima para aplicar, 0 a 100 (vazio: sempre)"
+            },
+            "required": false
+          },
+          {
             "key": "daily_limit",
             "label": {
               "en": "Transactions per day (default: 500)",
@@ -319,6 +343,14 @@
             "label": {
               "en": "Tag for rows already seen (default: ai)",
               "pt-BR": "Tag das já vistas (padrão: ai)"
+            },
+            "required": false
+          },
+          {
+            "key": "min_confidence",
+            "label": {
+              "en": "Minimum confidence to apply, 0 to 100 (empty: always)",
+              "pt-BR": "Confiança mínima para aplicar, 0 a 100 (vazio: sempre)"
             },
             "required": false
           },

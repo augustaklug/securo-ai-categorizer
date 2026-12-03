@@ -28,6 +28,7 @@ what came back.
 """
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import re
 import time
@@ -94,6 +95,16 @@ def _daily_limit(value: Any) -> int:
     return int(text)
 
 
+def _min_confidence(value: Any) -> float:
+    """The confidence a category needs to be applied, from 0 to 1. Empty: any, as before."""
+    text = str(value or "").strip().rstrip("%").strip()
+    if not text:
+        return 0.0
+    if not text.isdigit() or int(text) > 100:
+        raise PluginError("the minimum confidence must be a whole number from 0 to 100")
+    return int(text) / 100
+
+
 def _tag(value: Any) -> str:
     tag = str(value or "").strip().lstrip("#") or DEFAULT_TAG
     if not TAG_NAME.match(tag):
@@ -148,30 +159,48 @@ class Plugin:
     call_seconds: Callable[[], float] = staticmethod(_call_seconds)
     now: Callable[[], dt.datetime] = staticmethod(lambda: dt.datetime.now(dt.timezone.utc))
 
-    def _wait_for(self, run_at: Optional[tuple[dt.time, dt.tzinfo]], params: dict, state: dict) -> Optional[str]:
+    def _asked_for(self, params: dict) -> bool:
+        """Whether the person asked for this run, rather than the schedule.
+
+        Securo doesn't say, but its schedule calls an hour after the last run
+        at the earliest, so a call sooner than that is "Run now" or new values.
+        """
+        try:
+            last = dt.datetime.fromisoformat(str(params.get("last_run_at")))
+        except ValueError:
+            return True  # the first run: the connection was just made
+        if last.tzinfo is None:
+            last = last.replace(tzinfo=dt.timezone.utc)
+        return self.now() - last < ASKED_FOR_WITHIN
+
+    def _wait_for(self, run_at: Optional[tuple[dt.time, dt.tzinfo]], asked: bool, state: dict) -> Optional[str]:
         """With a daily time set: the local day this run counts for, or None when it isn't time yet.
 
         Securo calls every hour; the run is the first call at or after the
         chosen time each day. A call the person asked for runs at any time and
         doesn't count as the day's run.
         """
-        if run_at is None:
+        if run_at is None or asked:
             return ""
         at, zone = run_at
-        now = self.now()
-        try:
-            last = dt.datetime.fromisoformat(str(params.get("last_run_at")))
-            if last.tzinfo is None:
-                last = last.replace(tzinfo=dt.timezone.utc)
-        except ValueError:
-            last = None
-        if last is None or now - last < ASKED_FOR_WITHIN:
-            return ""
-        local = now.astimezone(zone)
+        local = self.now().astimezone(zone)
         day = local.date().isoformat()
         if local.time() < at or state.get("ran_on") == day:
             return None
         return day
+
+    def _limit_reached(self, limit: int, run_at: Optional[tuple[dt.time, dt.tzinfo]]) -> PluginError:
+        """What a person who pressed "Run now" reads when the day's rows are spent."""
+        again = "00:00 UTC"
+        if run_at is not None:
+            midnight = (self.now() + dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+            local = midnight.astimezone(run_at[1])
+            if local.utcoffset():
+                again += f" ({local:%H:%M} in the daily time's zone)"
+        return PluginError(
+            f"daily limit reached: {limit} rows already sent today, so nothing was sent now. "
+            f"It starts again at {again}; to send more today, raise the daily limit"
+        )
 
     # -- entry point --------------------------------------------------------
 
@@ -187,6 +216,7 @@ class Plugin:
         tag = _tag(context.config.get("tag"))
         limit = _daily_limit(context.config.get("daily_limit"))
         run_at = _run_at(context.config.get("run_at"))
+        min_confidence = _min_confidence(context.config.get("min_confidence"))
         llm = providers.Client(provider, api_key, self.transport)
 
         try:
@@ -197,7 +227,8 @@ class Plugin:
         if strong == model:
             strong = None
 
-        day = self._wait_for(run_at, params, state)
+        asked = self._asked_for(params)
+        day = self._wait_for(run_at, asked, state)
         if day is None:
             return {"state": state}
 
@@ -206,6 +237,11 @@ class Plugin:
             state["day"], state["sent_today"] = today, 0
         room = limit - int(state.get("sent_today") or 0)
         if room <= 0:
+            if asked:
+                # Ending quietly would show as a run that worked, with nothing
+                # categorized. The schedule's own calls stay quiet: an error
+                # every hour would only back the routine off.
+                raise self._limit_reached(limit, run_at)
             state["last"] = {"at": today, "note": "daily limit reached"}
             return self._done(state, day)
 
@@ -234,7 +270,10 @@ class Plugin:
                 state["last"] = {"at": today, "sent": 0}
                 return self._done(state, day)
             examples = securo.examples(tag, {c.id: c.label for c in categories})
-            run = _Run(self, llm, securo, state, tag, model, strong, categories, examples, raw, started, limit)
+            run = _Run(
+                self, llm, securo, state, tag, model, strong, categories, examples, raw, started, limit,
+                min_confidence,
+            )
             run.go(lines)
         except SecuroError as exc:
             raise PluginError(str(exc)) from None
@@ -306,9 +345,11 @@ class _Run:
     def __init__(
         self, plugin: Plugin, llm: providers.Client, securo: Securo, state: dict, tag: str, model: str,
         strong: Optional[str], categories: list[core.CategoryOption], examples: list[core.Example],
-        raw: dict[str, dict], started: float, limit: int = MAX_DAILY_LIMIT,
+        raw: dict[str, dict], started: float, limit: int = MAX_DAILY_LIMIT, min_confidence: float = 0.0,
     ):
         self.limit = limit
+        #: Below this, a category is named in the note instead of applied.
+        self.min_confidence = min_confidence
         #: Rows waiting for the second model, already counted against the daily limit.
         self.reserved = 0
         self.plugin, self.llm, self.securo, self.state, self.tag = plugin, llm, securo, state, tag
@@ -426,7 +467,8 @@ class _Run:
         weak: list[core.TxLine] = []
         done: list[str] = []
         for tx, suggestion in zip(group, suggestions):
-            if not suggestion.confident and not final and self._room() > 0:
+            unsure = not suggestion.confident or suggestion.confidence < self.min_confidence
+            if unsure and not final and self._room() > 0:
                 # The second model is a billed request too: only while the daily limit has room.
                 self.reserved += 1
                 weak.append(tx)
@@ -438,6 +480,8 @@ class _Run:
         return weak
 
     def _write(self, tx: core.TxLine, suggestion: core.Suggestion) -> None:
+        if suggestion.category_id is not None and suggestion.confidence < self.min_confidence:
+            suggestion = dataclasses.replace(suggestion, held=True)
         self.securo.apply(self.raw[tx.id], self.tag, suggestion)
         if suggestion.applies:
             self.categorized += 1

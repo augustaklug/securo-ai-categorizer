@@ -15,6 +15,7 @@ A cada hora, ou uma vez por dia no horário que você escolher (e sempre que voc
 3. Grava cada resposta na própria transação:
    - **Categoria encontrada:** aplica a categoria, sinaliza a transação com a nota `[ai 92%] motivo` e acrescenta a tag `#ai`. A categoria é sempre a que melhor serve da sua lista; um número baixo (abaixo de 50%) avisa que é palpite.
    - **Nenhuma categoria serve:** não aplica nada e sinaliza com `[ai +] "Nome sugerido": motivo`. O plugin não cria categorias: crie-a, se concordar, e aplique.
+   - **Abaixo da confiança mínima, se você definir uma:** deixa sem categoria e sinaliza com `[ai 60%?] "Categoria": motivo`.
    - **Sem resposta:** sinaliza com `[ai ?]` e acrescenta a tag.
 
 Você revisa pela lista de **sinalizadas** do Securo: corrige a categoria que estiver errada e tira a sinalização. O filtro pela tag `#ai` mostra tudo o que a IA já tocou.
@@ -59,6 +60,7 @@ A lista aparece como erro da rotina, na própria conexão. Corrija o campo em **
 | Modelo | sim | Id do modelo, ou `?` para listar |
 | Segundo modelo | não | Para o que o primeiro não decidir |
 | Tag | não | Marca o que a IA já viu. Padrão `ai`. Só letras, dígitos, `-` e `_` |
+| Confiança mínima | não | De 0 a 100. A categoria dada com menos que isso é citada na sinalização, sem ser aplicada. Vazio: sempre aplica |
 | Máximo por dia | não | Transações enviadas por dia. Padrão 500 |
 | Horário diário | não | `06:00`, ou `06:00 -03:00` com o fuso. Vazio: a cada hora |
 
@@ -71,7 +73,7 @@ Sem o campo, a rotina roda a cada hora. Com ele, roda uma vez por dia: na primei
 O plugin não cobra nada; o provedor cobra cada pedido na sua conta. Para o gasto não fugir:
 
 - Sem transação nova, nenhum pedido é feito.
-- O limite diário vale para os dois modelos somados.
+- O limite diário vale para os dois modelos somados e recomeça às 00:00 UTC (21h em Brasília). "Executar agora" com o limite esgotado mostra um erro avisando; as execuções agendadas esperam em silêncio.
 - Um pedido sem resposta legível é refeito uma vez só; depois a transação fica para você.
 - Se uma rodada inteira falhar (chave, crédito, tempo), a rotina dá erro e o Securo espaça as próximas tentativas.
 - O pedido pede esforço de raciocínio baixo (médio no segundo modelo), quando o modelo aceita.

@@ -15,6 +15,7 @@ Every hour, or once a day at the time you choose (and whenever you press **Run n
 3. Writes each answer on the transaction itself:
    - **A category fits:** applies it, flags the transaction with the note `[ai 92%] reason` and adds the tag `#ai`. It is always the best fit from your own list; a low number (under 50%) tells you it's a guess.
    - **No category fits:** applies nothing and flags with `[ai +] "Suggested name": reason`. The plugin never creates categories: create it if you agree, and apply it.
+   - **Below the minimum confidence, when you set one:** leaves the row with no category and flags it with `[ai 60%?] "Category": reason`.
    - **No answer:** flags with `[ai ?]` and adds the tag.
 
 You review in Securo's **flagged** list: fix the category when it's wrong and clear the flag. Filtering by the `#ai` tag shows everything the model touched.
@@ -58,6 +59,7 @@ The list shows as the routine's error, on the connection itself. Fix the field i
 | Model | yes | The model's id, or `?` to list |
 | Second model | no | For what the first can't decide |
 | Tag | no | Marks what the model has seen. Default `ai`. Letters, digits, `-` and `_` only |
+| Minimum confidence | no | From 0 to 100. A category given with less than this is named in the flag, not applied. Empty: always applied |
 | Per day | no | Transactions sent per day. Default 500 |
 | Daily time | no | `06:00`, or `06:00 -03:00` with a time zone. Empty: every hour |
 
@@ -70,7 +72,7 @@ Without it, the routine runs every hour. With it, it runs once a day: on Securo'
 The plugin charges nothing; the provider bills each request to your account. To keep spending in check:
 
 - With no new transaction, no request is made.
-- The daily limit covers both models together.
+- The daily limit covers both models together. It starts again at 00:00 UTC. "Run now" after it is spent shows an error saying so; the schedule's own runs wait quietly.
 - A request with no readable answer is retried once; after that the transaction is left to you.
 - If a whole run fails (key, credit, time), the routine errors and Securo spaces out the next attempts.
 - Requests ask for low reasoning effort (medium on the second model), where the model takes it.

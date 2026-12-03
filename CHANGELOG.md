@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Minimum confidence: an optional field, from 0 to 100. A category the model gives with less than that is not applied; the row is flagged with `[ai 60%?] "Category": reason` so you can apply it yourself. With a second model set, those rows go to it first. Empty keeps applying every guess.
+
+- "Run now" with the day's limit already spent shows an error saying so and when it starts again, instead of ending as a run that worked. The schedule's own runs stay quiet.
+
 ## 0.3.0
 
 - Daily time: an optional field runs the routine once a day at the time you choose, instead of every hour.
