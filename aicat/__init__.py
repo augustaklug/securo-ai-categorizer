@@ -4,4 +4,4 @@ Standard library only: the plugin runner gives a plugin nothing else unless
 it ships a lockfile, and a finance app is no place for a dependency tree.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"

@@ -8,7 +8,7 @@
     "en": "Suggests a category for transactions that have none, with a language model of your choice (OpenRouter, OpenAI, Anthropic or Google Gemini) and your own API key. Each suggestion is applied, flagged and tagged, so you review it in the flagged list.",
     "pt-BR": "Sugere a categoria das transações que não têm nenhuma, com um modelo de linguagem à sua escolha (OpenRouter, OpenAI, Anthropic ou Google Gemini) e a sua própria chave de API. Cada sugestão é aplicada, sinalizada e marcada com uma tag, para você revisar na lista de sinalizadas."
   },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "repository": "https://github.com/augustaklug/securo-ai-categorizer",
   "license": "AGPL-3.0-only",
   "min_securo_version": "0.24.0",
@@ -67,8 +67,8 @@
         "key": "openrouter",
         "name": "OpenRouter",
         "description": {
-          "en": "One key for models from many companies (OpenAI, Anthropic, Google, Mistral and others), billed by OpenRouter. Type the model's id as the provider writes it, or ? to list the models the key can use (?text searches). Every hour, transactions with no category are sent to the model; its choice is applied, flagged for your review and tagged.",
-          "pt-BR": "Uma chave para modelos de várias empresas (OpenAI, Anthropic, Google, Mistral e outras), cobrada pela OpenRouter. Digite o id do modelo como o provedor escreve, ou ? para listar os modelos que a chave pode usar (?texto procura). A cada hora, as transações sem categoria vão para o modelo; a escolha dele é aplicada, sinalizada para sua revisão e marcada com a tag."
+          "en": "One key for models from many companies.",
+          "pt-BR": "Uma chave para modelos de várias empresas."
         },
         "auth": "credentials",
         "fields": [
@@ -90,24 +90,24 @@
           {
             "key": "strong_model",
             "label": {
-              "en": "Second model, for what the first can't decide",
-              "pt-BR": "Segundo modelo, para o que o primeiro não decidir"
+              "en": "Second model (hard cases)",
+              "pt-BR": "Segundo modelo (casos difíceis)"
             },
             "required": false
           },
           {
             "key": "tag",
             "label": {
-              "en": "Tag for transactions the AI has seen (default: ai)",
-              "pt-BR": "Tag das transações que a IA já viu (padrão: ai)"
+              "en": "Tag for rows already seen (default: ai)",
+              "pt-BR": "Tag das já vistas (padrão: ai)"
             },
             "required": false
           },
           {
             "key": "daily_limit",
             "label": {
-              "en": "Most transactions sent per day (default: 500)",
-              "pt-BR": "Máximo de transações enviadas por dia (padrão: 500)"
+              "en": "Transactions per day (default: 500)",
+              "pt-BR": "Transações por dia (padrão: 500)"
             },
             "required": false
           }
@@ -132,8 +132,8 @@
         "key": "openai",
         "name": "OpenAI",
         "description": {
-          "en": "OpenAI's models, with a key from platform.openai.com, billed by OpenAI. Type the model's id as the provider writes it, or ? to list the models the key can use (?text searches). Every hour, transactions with no category are sent to the model; its choice is applied, flagged for your review and tagged.",
-          "pt-BR": "Modelos da OpenAI, com uma chave de platform.openai.com, cobrada pela OpenAI. Digite o id do modelo como o provedor escreve, ou ? para listar os modelos que a chave pode usar (?texto procura). A cada hora, as transações sem categoria vão para o modelo; a escolha dele é aplicada, sinalizada para sua revisão e marcada com a tag."
+          "en": "Key from platform.openai.com.",
+          "pt-BR": "Chave de platform.openai.com."
         },
         "auth": "credentials",
         "fields": [
@@ -155,24 +155,24 @@
           {
             "key": "strong_model",
             "label": {
-              "en": "Second model, for what the first can't decide",
-              "pt-BR": "Segundo modelo, para o que o primeiro não decidir"
+              "en": "Second model (hard cases)",
+              "pt-BR": "Segundo modelo (casos difíceis)"
             },
             "required": false
           },
           {
             "key": "tag",
             "label": {
-              "en": "Tag for transactions the AI has seen (default: ai)",
-              "pt-BR": "Tag das transações que a IA já viu (padrão: ai)"
+              "en": "Tag for rows already seen (default: ai)",
+              "pt-BR": "Tag das já vistas (padrão: ai)"
             },
             "required": false
           },
           {
             "key": "daily_limit",
             "label": {
-              "en": "Most transactions sent per day (default: 500)",
-              "pt-BR": "Máximo de transações enviadas por dia (padrão: 500)"
+              "en": "Transactions per day (default: 500)",
+              "pt-BR": "Transações por dia (padrão: 500)"
             },
             "required": false
           }
@@ -197,8 +197,8 @@
         "key": "anthropic",
         "name": "Anthropic (Claude)",
         "description": {
-          "en": "Anthropic's Claude models, with a key from the Claude Console, billed by Anthropic. Type the model's id as the provider writes it, or ? to list the models the key can use (?text searches). Every hour, transactions with no category are sent to the model; its choice is applied, flagged for your review and tagged.",
-          "pt-BR": "Modelos Claude da Anthropic, com uma chave do Claude Console, cobrada pela Anthropic. Digite o id do modelo como o provedor escreve, ou ? para listar os modelos que a chave pode usar (?texto procura). A cada hora, as transações sem categoria vão para o modelo; a escolha dele é aplicada, sinalizada para sua revisão e marcada com a tag."
+          "en": "Key from the Claude Console.",
+          "pt-BR": "Chave do Claude Console."
         },
         "auth": "credentials",
         "fields": [
@@ -220,24 +220,24 @@
           {
             "key": "strong_model",
             "label": {
-              "en": "Second model, for what the first can't decide",
-              "pt-BR": "Segundo modelo, para o que o primeiro não decidir"
+              "en": "Second model (hard cases)",
+              "pt-BR": "Segundo modelo (casos difíceis)"
             },
             "required": false
           },
           {
             "key": "tag",
             "label": {
-              "en": "Tag for transactions the AI has seen (default: ai)",
-              "pt-BR": "Tag das transações que a IA já viu (padrão: ai)"
+              "en": "Tag for rows already seen (default: ai)",
+              "pt-BR": "Tag das já vistas (padrão: ai)"
             },
             "required": false
           },
           {
             "key": "daily_limit",
             "label": {
-              "en": "Most transactions sent per day (default: 500)",
-              "pt-BR": "Máximo de transações enviadas por dia (padrão: 500)"
+              "en": "Transactions per day (default: 500)",
+              "pt-BR": "Transações por dia (padrão: 500)"
             },
             "required": false
           }
@@ -262,8 +262,8 @@
         "key": "gemini",
         "name": "Google Gemini",
         "description": {
-          "en": "Google's Gemini models, with a key from Google AI Studio, billed by Google. Type the model's id as the provider writes it, or ? to list the models the key can use (?text searches). Every hour, transactions with no category are sent to the model; its choice is applied, flagged for your review and tagged.",
-          "pt-BR": "Modelos Gemini do Google, com uma chave do Google AI Studio, cobrada pelo Google. Digite o id do modelo como o provedor escreve, ou ? para listar os modelos que a chave pode usar (?texto procura). A cada hora, as transações sem categoria vão para o modelo; a escolha dele é aplicada, sinalizada para sua revisão e marcada com a tag."
+          "en": "Key from Google AI Studio.",
+          "pt-BR": "Chave do Google AI Studio."
         },
         "auth": "credentials",
         "fields": [
@@ -285,24 +285,24 @@
           {
             "key": "strong_model",
             "label": {
-              "en": "Second model, for what the first can't decide",
-              "pt-BR": "Segundo modelo, para o que o primeiro não decidir"
+              "en": "Second model (hard cases)",
+              "pt-BR": "Segundo modelo (casos difíceis)"
             },
             "required": false
           },
           {
             "key": "tag",
             "label": {
-              "en": "Tag for transactions the AI has seen (default: ai)",
-              "pt-BR": "Tag das transações que a IA já viu (padrão: ai)"
+              "en": "Tag for rows already seen (default: ai)",
+              "pt-BR": "Tag das já vistas (padrão: ai)"
             },
             "required": false
           },
           {
             "key": "daily_limit",
             "label": {
-              "en": "Most transactions sent per day (default: 500)",
-              "pt-BR": "Máximo de transações enviadas por dia (padrão: 500)"
+              "en": "Transactions per day (default: 500)",
+              "pt-BR": "Transações por dia (padrão: 500)"
             },
             "required": false
           }
