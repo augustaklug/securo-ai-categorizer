@@ -28,6 +28,7 @@ what came back.
 """
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import re
 import time
@@ -92,6 +93,16 @@ def _daily_limit(value: Any) -> int:
     if not text.isdigit() or not 1 <= int(text) <= MAX_DAILY_LIMIT:
         raise PluginError(f"the daily limit must be a whole number from 1 to {MAX_DAILY_LIMIT}")
     return int(text)
+
+
+def _min_confidence(value: Any) -> float:
+    """The confidence a category needs to be applied, from 0 to 1. Empty: any, as before."""
+    text = str(value or "").strip().rstrip("%").strip()
+    if not text:
+        return 0.0
+    if not text.isdigit() or int(text) > 100:
+        raise PluginError("the minimum confidence must be a whole number from 0 to 100")
+    return int(text) / 100
 
 
 def _tag(value: Any) -> str:
@@ -205,6 +216,7 @@ class Plugin:
         tag = _tag(context.config.get("tag"))
         limit = _daily_limit(context.config.get("daily_limit"))
         run_at = _run_at(context.config.get("run_at"))
+        min_confidence = _min_confidence(context.config.get("min_confidence"))
         llm = providers.Client(provider, api_key, self.transport)
 
         try:
@@ -258,7 +270,10 @@ class Plugin:
                 state["last"] = {"at": today, "sent": 0}
                 return self._done(state, day)
             examples = securo.examples(tag, {c.id: c.label for c in categories})
-            run = _Run(self, llm, securo, state, tag, model, strong, categories, examples, raw, started, limit)
+            run = _Run(
+                self, llm, securo, state, tag, model, strong, categories, examples, raw, started, limit,
+                min_confidence,
+            )
             run.go(lines)
         except SecuroError as exc:
             raise PluginError(str(exc)) from None
@@ -330,9 +345,11 @@ class _Run:
     def __init__(
         self, plugin: Plugin, llm: providers.Client, securo: Securo, state: dict, tag: str, model: str,
         strong: Optional[str], categories: list[core.CategoryOption], examples: list[core.Example],
-        raw: dict[str, dict], started: float, limit: int = MAX_DAILY_LIMIT,
+        raw: dict[str, dict], started: float, limit: int = MAX_DAILY_LIMIT, min_confidence: float = 0.0,
     ):
         self.limit = limit
+        #: Below this, a category is named in the note instead of applied.
+        self.min_confidence = min_confidence
         #: Rows waiting for the second model, already counted against the daily limit.
         self.reserved = 0
         self.plugin, self.llm, self.securo, self.state, self.tag = plugin, llm, securo, state, tag
@@ -450,7 +467,8 @@ class _Run:
         weak: list[core.TxLine] = []
         done: list[str] = []
         for tx, suggestion in zip(group, suggestions):
-            if not suggestion.confident and not final and self._room() > 0:
+            unsure = not suggestion.confident or suggestion.confidence < self.min_confidence
+            if unsure and not final and self._room() > 0:
                 # The second model is a billed request too: only while the daily limit has room.
                 self.reserved += 1
                 weak.append(tx)
@@ -462,6 +480,8 @@ class _Run:
         return weak
 
     def _write(self, tx: core.TxLine, suggestion: core.Suggestion) -> None:
+        if suggestion.category_id is not None and suggestion.confidence < self.min_confidence:
+            suggestion = dataclasses.replace(suggestion, held=True)
         self.securo.apply(self.raw[tx.id], self.tag, suggestion)
         if suggestion.applies:
             self.categorized += 1

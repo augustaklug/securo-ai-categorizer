@@ -15,6 +15,7 @@ A cada hora, ou uma vez por dia no horário que você escolher (e sempre que voc
 3. Grava cada resposta na própria transação:
    - **Categoria encontrada:** aplica a categoria, sinaliza a transação com a nota `[ai 92%] motivo` e acrescenta a tag `#ai`. A categoria é sempre a que melhor serve da sua lista; um número baixo (abaixo de 50%) avisa que é palpite.
    - **Nenhuma categoria serve:** não aplica nada e sinaliza com `[ai +] "Nome sugerido": motivo`. O plugin não cria categorias: crie-a, se concordar, e aplique.
+   - **Abaixo da confiança mínima, se você definir uma:** deixa sem categoria e sinaliza com `[ai 60%?] "Categoria": motivo`.
    - **Sem resposta:** sinaliza com `[ai ?]` e acrescenta a tag.
 
 Você revisa pela lista de **sinalizadas** do Securo: corrige a categoria que estiver errada e tira a sinalização. O filtro pela tag `#ai` mostra tudo o que a IA já tocou.
@@ -59,6 +60,7 @@ A lista aparece como erro da rotina, na própria conexão. Corrija o campo em **
 | Modelo | sim | Id do modelo, ou `?` para listar |
 | Segundo modelo | não | Para o que o primeiro não decidir |
 | Tag | não | Marca o que a IA já viu. Padrão `ai`. Só letras, dígitos, `-` e `_` |
+| Confiança mínima | não | De 0 a 100. A categoria dada com menos que isso é citada na sinalização, sem ser aplicada. Vazio: sempre aplica |
 | Máximo por dia | não | Transações enviadas por dia. Padrão 500 |
 | Horário diário | não | `06:00`, ou `06:00 -03:00` com o fuso. Vazio: a cada hora |
 

@@ -60,10 +60,12 @@ class Suggestion:
     reason: str
     #: A category the model would create, when none of the list fits.
     new_category: Optional[str] = None
+    #: Below the confidence the person asked for: the category is only named in the note.
+    held: bool = False
 
     @property
     def applies(self) -> bool:
-        return self.category_id is not None
+        return self.category_id is not None and not self.held
 
     @property
     def confident(self) -> bool:
@@ -289,11 +291,15 @@ def flag_note(tag: str, suggestion: Suggestion) -> str:
 
     `[ai 92%] reason` for an applied category (a low number is a guess);
     `[ai +] "Name": reason` when no category fits and the model proposes a
-    new one; `[ai ?] reason` when it had nothing. The prefix is the tag and a
-    symbol, so it reads the same in any language.
+    new one; `[ai ?] reason` when it had nothing; `[ai 40%?] "Name": reason`
+    for a category held back by the minimum confidence. The prefix is the tag
+    and a symbol, so it reads the same in any language.
     """
     if suggestion.applies:
         text = f"[{tag} {round(suggestion.confidence * 100)}%] {suggestion.reason}"
+    elif suggestion.held and suggestion.category_id is not None:
+        name = suggestion.category_label or ""
+        text = f'[{tag} {round(suggestion.confidence * 100)}%?] "{name}": {suggestion.reason}'
     elif suggestion.new_category:
         text = f'[{tag} +] "{suggestion.new_category}": {suggestion.reason}'
     else:
