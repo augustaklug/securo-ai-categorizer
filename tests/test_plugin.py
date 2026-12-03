@@ -79,6 +79,7 @@ def test_rows_an_earlier_version_left_empty_get_one_more_look(plugin, world):
     state = run(plugin)
     assert world.securo.rows["old"]["category_id"] == FOOD and world.securo.rows["old"]["flag_note"].startswith("[ai 40%]")
     assert world.securo.rows["mine"]["category_id"] is None and world.securo.rows["cleared"]["category_id"] is None
+    assert state["looked_again"]
     world.securo.add(tx("old2", "LOJA 4", notes="#ai", is_flagged=True, flag_note="[ai ?] de novo"))
     run(plugin, state=state)
     assert world.securo.rows["old2"]["category_id"] is None
@@ -253,3 +254,11 @@ def test_each_provider_runs_end_to_end(plugin, world, integration, host, style, 
     world.securo.add(tx("a", "PADARIA"))
     run(plugin, context(integration, model=model))
     assert world.securo.rows["a"]["category_id"] == FOOD and world.securo.rows["a"]["notes"] == "#ai"
+
+
+def test_the_second_look_goes_on_until_every_row_was_written(plugin, world):
+    world.securo.add(*[tx(f"o{i}", f"LOJA {i}", notes="#ai", is_flagged=True, flag_note="[ai ?] nada") for i in range(4)])
+    world.llm.rule("LOJA", MERCADO, 0.4)
+    ctx = context(daily_limit="3")
+    state = run(plugin, ctx)
+    assert "looked_again" not in state

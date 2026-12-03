@@ -8,7 +8,7 @@
     "en": "Suggests a category for transactions that have none, with a language model of your choice (OpenRouter, OpenAI, Anthropic or Google Gemini) and your own API key. Each suggestion is applied, flagged and tagged, so you review it in the flagged list.",
     "pt-BR": "Sugere a categoria das transações que não têm nenhuma, com um modelo de linguagem à sua escolha (OpenRouter, OpenAI, Anthropic ou Google Gemini) e a sua própria chave de API. Cada sugestão é aplicada, sinalizada e marcada com uma tag, para você revisar na lista de sinalizadas."
   },
-  "version": "0.2.0",
+  "version": "0.2.1",
   "repository": "https://github.com/augustaklug/securo-ai-categorizer",
   "license": "AGPL-3.0-only",
   "min_securo_version": "0.24.0",

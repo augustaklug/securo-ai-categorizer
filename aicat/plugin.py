@@ -157,7 +157,9 @@ class Plugin:
         except SecuroError as exc:
             raise PluginError(str(exc)) from None
         state["last"] = {"at": today, **run.summary()}
-        if again and (not run.sent or run.answered):
+        if again and run.complete and len(lines) < room:
+            # Only once every such row was written: a run cut short by time or
+            # by the daily limit leaves the rest for the next one.
             state["looked_again"] = AGAIN
         if run.sent and not run.answered:
             # Nothing came back: say why, and let Securo back the schedule off
@@ -221,6 +223,8 @@ class _Run:
         self.cost = 0.0
         self.failure: Optional[Exception] = None
         self.stop = False
+        #: Every row of the run was written.
+        self.complete = True
 
     def _left(self) -> float:
         return self.deadline - self.plugin.clock()
@@ -238,6 +242,7 @@ class _Run:
         with ThreadPoolExecutor(max_workers=CONCURRENCY) as pool:
             for start in range(0, len(groups), CONCURRENCY):
                 if self.stop or self._left() < MIN_REQUEST_SECONDS:
+                    self.complete = False
                     break
                 wave = groups[start : start + CONCURRENCY]
                 timeout = self._left()
@@ -251,7 +256,10 @@ class _Run:
     def _second_pass(self, pool: ThreadPoolExecutor, weak: list[core.TxLine]) -> None:
         """Rows the first model had no confident answer for, sent to the second."""
         if self.stop or self._left() < MIN_REQUEST_SECONDS:
+            self.complete = False
             return  # not written, so the next run starts them over
+        if len(weak) > self.chunk * CONCURRENCY:
+            self.complete = False
         groups = core.chunks(weak, self.chunk)[:CONCURRENCY]
         timeout = self._left()
         results = list(pool.map(lambda g: self._ask(self.strong, g, "medium", timeout), groups))
@@ -295,6 +303,7 @@ class _Run:
         self.state["sent_today"] = int(self.state.get("sent_today") or 0) + len(group)
         failed = self.state.setdefault("failed", {})
         if suggestions is None:
+            self.complete = False
             if isinstance(self.failure, NeedsAuth) or self.stop:
                 return []  # the key or the account, not these rows
             # Rows that keep getting no answer are left to the person, not sent forever.
