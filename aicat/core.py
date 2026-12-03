@@ -114,6 +114,8 @@ Rules:
 - The examples show how this person already classified similar transactions: follow the same judgment.
 - A debit is money that left, a credit is money that came in. An income category doesn't fit an ordinary debit.
 - A move between the person's own accounts, a card bill payment, or money put into or taken out of an investment goes to a category marked (transfer), when a fitting one exists.
+- What an investment or an account paid the person (interest, yield, dividends) is income, not a transfer: it goes to an income category, never to one marked (transfer).
+- "(transfer)" is a mark of the list, not part of the name: leave it out of the answer.
 - "confidence" goes from 0 to 1: above 0.9 only when the merchant or the kind of entry is unmistakable, below 0.5 when it is a guess.
 - "reason" is one short sentence saying what in the description led to the choice, written in the language of the category names.
 
