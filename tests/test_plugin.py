@@ -124,10 +124,26 @@ def test_the_daily_limit_caps_what_is_sent(plugin, world):
     world.llm.rule("PADARIA", MERCADO)
     state = run(plugin, context(daily_limit="4"))
     assert state["sent_today"] == 4 and sum(1 for r in world.securo.rows.values() if r["category_id"]) == 4
-    state = run(plugin, context(daily_limit="4"), state)
+    scheduled = {"routine": "categorize", "state": state, "last_run_at": "2020-01-01T00:00:00+00:00"}
+    state = plugin.routine(scheduled, context(daily_limit="4"))["state"]
     assert state["last"] == {"at": "2026-12-03", "note": "daily limit reached"} and len(world.llm.requests) == 1
     plugin.today = lambda: "2026-12-04"
     assert run(plugin, context(daily_limit="4"), state)["sent_today"] == 4
+
+
+def test_run_now_says_so_when_the_daily_limit_is_spent(plugin, world):
+    """Ending quietly looked like a run that worked: the person pressed "Run now" and nothing changed."""
+    world.securo.add(*(tx(f"t{n}", f"PADARIA {n}") for n in range(6)))
+    world.llm.rule("PADARIA", MERCADO)
+    state = run(plugin, context(daily_limit="4"))
+    with pytest.raises(PluginError, match=r"daily limit reached: 4 rows already sent today.*again at 00:00 UTC; .*raise the daily limit"):
+        run(plugin, context(daily_limit="4"), state)
+    plugin.now = staticmethod(lambda: dt.datetime(2026, 12, 3, 19, 30, tzinfo=dt.timezone.utc))
+    just_now = {"routine": "categorize", "state": state, "last_run_at": "2026-12-03T19:10:00+00:00"}
+    with pytest.raises(PluginError, match=r"again at 00:00 UTC \(21:00 in the daily time's zone\)"):
+        plugin.routine(just_now, context(daily_limit="4", run_at="06:00 -03:00"))
+    assert len(world.llm.requests) == 1
+    assert run(plugin, context(daily_limit="10"), state)["sent_today"] == 6  # a higher limit sends the rest
 
 
 def test_question_mark_lists_models_instead_of_running(plugin, world):

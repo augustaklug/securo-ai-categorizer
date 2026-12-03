@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- "Run now" with the day's limit already spent shows an error saying so and when it starts again, instead of ending as a run that worked. The schedule's own runs stay quiet.
+
 ## 0.3.0
 
 - Daily time: an optional field runs the routine once a day at the time you choose, instead of every hour.

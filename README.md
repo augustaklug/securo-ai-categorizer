@@ -70,7 +70,7 @@ Without it, the routine runs every hour. With it, it runs once a day: on Securo'
 The plugin charges nothing; the provider bills each request to your account. To keep spending in check:
 
 - With no new transaction, no request is made.
-- The daily limit covers both models together.
+- The daily limit covers both models together. It starts again at 00:00 UTC. "Run now" after it is spent shows an error saying so; the schedule's own runs wait quietly.
 - A request with no readable answer is retried once; after that the transaction is left to you.
 - If a whole run fails (key, credit, time), the routine errors and Securo spaces out the next attempts.
 - Requests ask for low reasoning effort (medium on the second model), where the model takes it.

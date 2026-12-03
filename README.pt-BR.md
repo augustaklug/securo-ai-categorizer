@@ -71,7 +71,7 @@ Sem o campo, a rotina roda a cada hora. Com ele, roda uma vez por dia: na primei
 O plugin não cobra nada; o provedor cobra cada pedido na sua conta. Para o gasto não fugir:
 
 - Sem transação nova, nenhum pedido é feito.
-- O limite diário vale para os dois modelos somados.
+- O limite diário vale para os dois modelos somados e recomeça às 00:00 UTC (21h em Brasília). "Executar agora" com o limite esgotado mostra um erro avisando; as execuções agendadas esperam em silêncio.
 - Um pedido sem resposta legível é refeito uma vez só; depois a transação fica para você.
 - Se uma rodada inteira falhar (chave, crédito, tempo), a rotina dá erro e o Securo espaça as próximas tentativas.
 - O pedido pede esforço de raciocínio baixo (médio no segundo modelo), quando o modelo aceita.

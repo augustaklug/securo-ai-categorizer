@@ -148,30 +148,48 @@ class Plugin:
     call_seconds: Callable[[], float] = staticmethod(_call_seconds)
     now: Callable[[], dt.datetime] = staticmethod(lambda: dt.datetime.now(dt.timezone.utc))
 
-    def _wait_for(self, run_at: Optional[tuple[dt.time, dt.tzinfo]], params: dict, state: dict) -> Optional[str]:
+    def _asked_for(self, params: dict) -> bool:
+        """Whether the person asked for this run, rather than the schedule.
+
+        Securo doesn't say, but its schedule calls an hour after the last run
+        at the earliest, so a call sooner than that is "Run now" or new values.
+        """
+        try:
+            last = dt.datetime.fromisoformat(str(params.get("last_run_at")))
+        except ValueError:
+            return True  # the first run: the connection was just made
+        if last.tzinfo is None:
+            last = last.replace(tzinfo=dt.timezone.utc)
+        return self.now() - last < ASKED_FOR_WITHIN
+
+    def _wait_for(self, run_at: Optional[tuple[dt.time, dt.tzinfo]], asked: bool, state: dict) -> Optional[str]:
         """With a daily time set: the local day this run counts for, or None when it isn't time yet.
 
         Securo calls every hour; the run is the first call at or after the
         chosen time each day. A call the person asked for runs at any time and
         doesn't count as the day's run.
         """
-        if run_at is None:
+        if run_at is None or asked:
             return ""
         at, zone = run_at
-        now = self.now()
-        try:
-            last = dt.datetime.fromisoformat(str(params.get("last_run_at")))
-            if last.tzinfo is None:
-                last = last.replace(tzinfo=dt.timezone.utc)
-        except ValueError:
-            last = None
-        if last is None or now - last < ASKED_FOR_WITHIN:
-            return ""
-        local = now.astimezone(zone)
+        local = self.now().astimezone(zone)
         day = local.date().isoformat()
         if local.time() < at or state.get("ran_on") == day:
             return None
         return day
+
+    def _limit_reached(self, limit: int, run_at: Optional[tuple[dt.time, dt.tzinfo]]) -> PluginError:
+        """What a person who pressed "Run now" reads when the day's rows are spent."""
+        again = "00:00 UTC"
+        if run_at is not None:
+            midnight = (self.now() + dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+            local = midnight.astimezone(run_at[1])
+            if local.utcoffset():
+                again += f" ({local:%H:%M} in the daily time's zone)"
+        return PluginError(
+            f"daily limit reached: {limit} rows already sent today, so nothing was sent now. "
+            f"It starts again at {again}; to send more today, raise the daily limit"
+        )
 
     # -- entry point --------------------------------------------------------
 
@@ -197,7 +215,8 @@ class Plugin:
         if strong == model:
             strong = None
 
-        day = self._wait_for(run_at, params, state)
+        asked = self._asked_for(params)
+        day = self._wait_for(run_at, asked, state)
         if day is None:
             return {"state": state}
 
@@ -206,6 +225,11 @@ class Plugin:
             state["day"], state["sent_today"] = today, 0
         room = limit - int(state.get("sent_today") or 0)
         if room <= 0:
+            if asked:
+                # Ending quietly would show as a run that worked, with nothing
+                # categorized. The schedule's own calls stay quiet: an error
+                # every hour would only back the routine off.
+                raise self._limit_reached(limit, run_at)
             state["last"] = {"at": today, "note": "daily limit reached"}
             return self._done(state, day)
 
