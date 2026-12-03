@@ -29,6 +29,7 @@ what came back.
 from __future__ import annotations
 
 import datetime as dt
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Optional
@@ -100,12 +101,77 @@ def _tag(value: Any) -> str:
     return tag
 
 
+#: A scheduled call comes a full interval after the last one; one that comes
+#: sooner was asked for (Run now, or new values in the connection's form).
+ASKED_FOR_WITHIN = dt.timedelta(minutes=50)
+_RUN_AT = re.compile(r"^([01]?\d|2[0-3])[:hH]([0-5]\d)?(?:\s+(\S+))?$")
+_OFFSET = re.compile(r"^(?:UTC|GMT)?([+-])(\d{1,2})(?::?([0-5]\d))?$", re.I)
+
+
+def _zone(text: str) -> dt.tzinfo:
+    """`-03:00`, `UTC-3` or a zone name such as America/Sao_Paulo; UTC when left out."""
+    if not text or text.upper() in ("UTC", "GMT", "Z"):
+        return dt.timezone.utc
+    offset = _OFFSET.match(text)
+    if offset:
+        sign, hours, minutes = offset.group(1), int(offset.group(2)), int(offset.group(3) or 0)
+        if hours > 14:
+            raise PluginError("the time zone offset goes from -12:00 to +14:00")
+        delta = dt.timedelta(hours=hours, minutes=minutes)
+        return dt.timezone(-delta if sign == "-" else delta)
+    try:
+        import zoneinfo
+
+        return zoneinfo.ZoneInfo(text)
+    except Exception:  # an unknown name, or a server with no time zone data
+        raise PluginError(
+            f"couldn't use the time zone {text!r} on this server; type an offset instead, as in 06:00 -03:00"
+        ) from None
+
+
+def _run_at(value: Any) -> Optional[tuple[dt.time, dt.tzinfo]]:
+    """The daily time the person chose, or None to run on every call."""
+    text = str(value or "").strip()
+    if not text:
+        return None
+    found = _RUN_AT.match(text)
+    if not found:
+        raise PluginError("the daily time is written as 06:00, or 06:00 -03:00 with a time zone")
+    return dt.time(int(found.group(1)), int(found.group(2) or 0)), _zone(found.group(3) or "")
+
+
 class Plugin:
     #: Swapped in tests.
     transport: Transport = staticmethod(urllib_transport)
     clock: Callable[[], float] = staticmethod(time.monotonic)
     today: Callable[[], str] = staticmethod(lambda: dt.datetime.now(dt.timezone.utc).date().isoformat())
     call_seconds: Callable[[], float] = staticmethod(_call_seconds)
+    now: Callable[[], dt.datetime] = staticmethod(lambda: dt.datetime.now(dt.timezone.utc))
+
+    def _wait_for(self, run_at: Optional[tuple[dt.time, dt.tzinfo]], params: dict, state: dict) -> Optional[str]:
+        """With a daily time set: the local day this run counts for, or None when it isn't time yet.
+
+        Securo calls every hour; the run is the first call at or after the
+        chosen time each day. A call the person asked for runs at any time and
+        doesn't count as the day's run.
+        """
+        if run_at is None:
+            return ""
+        at, zone = run_at
+        now = self.now()
+        try:
+            last = dt.datetime.fromisoformat(str(params.get("last_run_at")))
+            if last.tzinfo is None:
+                last = last.replace(tzinfo=dt.timezone.utc)
+        except ValueError:
+            last = None
+        if last is None or now - last < ASKED_FOR_WITHIN:
+            return ""
+        local = now.astimezone(zone)
+        day = local.date().isoformat()
+        if local.time() < at or state.get("ran_on") == day:
+            return None
+        return day
 
     # -- entry point --------------------------------------------------------
 
@@ -120,6 +186,7 @@ class Plugin:
             raise NeedsAuth(f"fill in the {provider.label} API key")
         tag = _tag(context.config.get("tag"))
         limit = _daily_limit(context.config.get("daily_limit"))
+        run_at = _run_at(context.config.get("run_at"))
         llm = providers.Client(provider, api_key, self.transport)
 
         try:
@@ -130,13 +197,17 @@ class Plugin:
         if strong == model:
             strong = None
 
+        day = self._wait_for(run_at, params, state)
+        if day is None:
+            return {"state": state}
+
         today = self.today()
         if state.get("day") != today:
             state["day"], state["sent_today"] = today, 0
         room = limit - int(state.get("sent_today") or 0)
         if room <= 0:
             state["last"] = {"at": today, "note": "daily limit reached"}
-            return {"state": state}
+            return self._done(state, day)
 
         try:
             securo = Securo(
@@ -161,7 +232,7 @@ class Plugin:
             if not lines:
                 state["looked_again"] = AGAIN
                 state["last"] = {"at": today, "sent": 0}
-                return {"state": state}
+                return self._done(state, day)
             examples = securo.examples(tag, {c.id: c.label for c in categories})
             run = _Run(self, llm, securo, state, tag, model, strong, categories, examples, raw, started, limit)
             run.go(lines)
@@ -183,6 +254,12 @@ class Plugin:
             # rather than pay for the same failure every round. The counters
             # are lost with the error, so the next run tries these rows again.
             raise run.failure or PluginError("no request got an answer")
+        return self._done(state, day)
+
+    @staticmethod
+    def _done(state: dict, day: str) -> dict:
+        if day:
+            state["ran_on"] = day
         return {"state": state}
 
     # -- the model the person typed ---------------------------------------------

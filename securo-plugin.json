@@ -8,7 +8,7 @@
     "en": "Suggests a category for transactions that have none, with a language model of your choice (OpenRouter, OpenAI, Anthropic or Google Gemini) and your own API key. Each suggestion is applied, flagged and tagged, so you review it in the flagged list.",
     "pt-BR": "Sugere a categoria das transações que não têm nenhuma, com um modelo de linguagem à sua escolha (OpenRouter, OpenAI, Anthropic ou Google Gemini) e a sua própria chave de API. Cada sugestão é aplicada, sinalizada e marcada com uma tag, para você revisar na lista de sinalizadas."
   },
-  "version": "0.2.4",
+  "version": "0.3.0",
   "repository": "https://github.com/augustaklug/securo-ai-categorizer",
   "license": "AGPL-3.0-only",
   "min_securo_version": "0.24.0",
@@ -110,6 +110,14 @@
               "pt-BR": "Transações por dia (padrão: 500)"
             },
             "required": false
+          },
+          {
+            "key": "run_at",
+            "label": {
+              "en": "Daily time, as 06:00 -03:00 (empty: every hour)",
+              "pt-BR": "Horário diário, ex.: 06:00 -03:00 (vazio: a cada hora)"
+            },
+            "required": false
           }
         ],
         "routines": [
@@ -173,6 +181,14 @@
             "label": {
               "en": "Transactions per day (default: 500)",
               "pt-BR": "Transações por dia (padrão: 500)"
+            },
+            "required": false
+          },
+          {
+            "key": "run_at",
+            "label": {
+              "en": "Daily time, as 06:00 -03:00 (empty: every hour)",
+              "pt-BR": "Horário diário, ex.: 06:00 -03:00 (vazio: a cada hora)"
             },
             "required": false
           }
@@ -240,6 +256,14 @@
               "pt-BR": "Transações por dia (padrão: 500)"
             },
             "required": false
+          },
+          {
+            "key": "run_at",
+            "label": {
+              "en": "Daily time, as 06:00 -03:00 (empty: every hour)",
+              "pt-BR": "Horário diário, ex.: 06:00 -03:00 (vazio: a cada hora)"
+            },
+            "required": false
           }
         ],
         "routines": [
@@ -303,6 +327,14 @@
             "label": {
               "en": "Transactions per day (default: 500)",
               "pt-BR": "Transações por dia (padrão: 500)"
+            },
+            "required": false
+          },
+          {
+            "key": "run_at",
+            "label": {
+              "en": "Daily time, as 06:00 -03:00 (empty: every hour)",
+              "pt-BR": "Horário diário, ex.: 06:00 -03:00 (vazio: a cada hora)"
             },
             "required": false
           }

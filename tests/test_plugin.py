@@ -1,3 +1,5 @@
+import datetime as dt
+
 import pytest
 
 from aicat import plugin as plugin_module
@@ -283,3 +285,50 @@ def test_the_second_model_respects_the_daily_limit(plugin, world):
     state = run(plugin, context(strong_model="openai/gpt-big", daily_limit="12"))
     assert state["sent_today"] <= 12
     assert all(world.securo.rows[f"t{i}"]["category_id"] == FOOD for i in range(10))
+
+
+def _at(plugin, when):
+    plugin.now = staticmethod(lambda: dt.datetime.fromisoformat(when).replace(tzinfo=dt.timezone.utc))
+
+
+def test_a_daily_time_holds_scheduled_runs_until_then(plugin, world):
+    world.securo.add(tx("a", "PADARIA"))
+    world.llm.rule("PADARIA", MERCADO)
+    ctx = context(run_at="06:00 -03:00")
+    call = lambda last, state=None: plugin.routine({"routine": "categorize", "state": state or {}, "last_run_at": last}, ctx)["state"]
+    _at(plugin, "2026-12-03T08:30:00")  # 05:30 in -03:00
+    state = call("2026-12-03T07:30:00+00:00")
+    assert world.securo.rows["a"]["category_id"] is None and not world.llm.requests
+    _at(plugin, "2026-12-03T09:30:00")  # 06:30
+    state = call("2026-12-03T08:30:00+00:00", state)
+    assert world.securo.rows["a"]["category_id"] == FOOD and state["ran_on"] == "2026-12-03"
+    world.securo.add(tx("b", "PADARIA 2"))
+    _at(plugin, "2026-12-03T10:30:00")  # same day: already ran
+    state = call("2026-12-03T09:30:00+00:00", state)
+    assert world.securo.rows["b"]["category_id"] is None
+    _at(plugin, "2026-12-04T09:10:00")  # next day, after the time
+    state = call("2026-12-04T08:10:00+00:00", state)
+    assert world.securo.rows["b"]["category_id"] == FOOD and state["ran_on"] == "2026-12-04"
+
+
+def test_run_now_and_the_first_run_ignore_the_daily_time(plugin, world):
+    world.securo.add(tx("a", "PADARIA"), tx("b", "PADARIA 2"))
+    world.llm.rule("PADARIA", MERCADO)
+    ctx = context(run_at="23:00")
+    _at(plugin, "2026-12-03T08:00:00")
+    state = plugin.routine({"routine": "categorize", "state": {}, "last_run_at": None}, ctx)["state"]
+    assert world.securo.rows["a"]["category_id"] == FOOD and "ran_on" not in state
+    world.securo.add(tx("c", "PADARIA 3"))
+    state = plugin.routine({"routine": "categorize", "state": state, "last_run_at": "2026-12-03T07:50:00+00:00"}, ctx)["state"]
+    assert world.securo.rows["c"]["category_id"] == FOOD
+
+
+@pytest.mark.parametrize("typed", ["6", "25:00", "06:00 Marte/Lua", "06:00 +19:00", "manhã"])
+def test_a_daily_time_that_cannot_be_read_says_how_to_write_it(plugin, world, typed):
+    with pytest.raises(PluginError):
+        run(plugin, context(run_at=typed))
+
+
+@pytest.mark.parametrize("typed", ["06:00", "6:05", "6h", "06:00 -03:00", "06:00 UTC-3", "18:30 +0530", "06:00 utc"])
+def test_the_ways_a_daily_time_can_be_written(plugin, world, typed):
+    run(plugin, context(run_at=typed))

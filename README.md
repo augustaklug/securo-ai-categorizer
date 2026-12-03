@@ -1,109 +1,110 @@
-# Categorizador por IA para o Securo
+# AI categorizer for Securo
 
-Plugin do [Securo](https://github.com/securo-finance/securo) que sugere a categoria das transações sem categoria, com um modelo de linguagem escolhido por você e a sua própria chave de API.
+[Português (Brasil)](README.pt-BR.md)
 
-Não altera o núcleo do Securo. Roda no `plugins-runner`, só com a biblioteca padrão do Python, e fala com o Securo apenas pela API pública, com um token limitado a `transactions:write` e `categories:read`.
+A [Securo](https://github.com/securo-finance/securo) plugin that suggests a category for transactions that have none, with a language model you choose and your own API key.
 
-## Como funciona
+It doesn't touch Securo's core. It runs in the plugin runner on Python's standard library alone, and talks to Securo only through its public API, with a token limited to `transactions:write` and `categories:read`.
 
-A cada hora (ou quando você aperta **Executar agora** na conexão), a rotina:
+## How it works
 
-1. Lê as transações sem categoria que a IA ainda não viu, as suas categorias e exemplos de como você já categorizou transações recentes.
-2. Envia as transações ao modelo em grupos pequenos.
-3. Grava cada resposta na própria transação:
-   - **Categoria encontrada:** aplica a categoria, sinaliza a transação com a nota `[ai 92%] motivo` e acrescenta a tag `#ai`. A categoria é sempre a que melhor serve da sua lista; um número baixo (abaixo de 50%) avisa que é palpite.
-   - **Nenhuma categoria serve:** não aplica nada e sinaliza com `[ai +] "Nome sugerido": motivo`. O plugin não cria categorias: crie-a, se concordar, e aplique.
-   - **Sem resposta:** sinaliza com `[ai ?]` e acrescenta a tag.
+Every hour, or once a day at the time you choose (and whenever you press **Run now** on the connection), the routine:
 
-Você revisa pela lista de **sinalizadas** do Securo: corrige a categoria que estiver errada e tira a sinalização. O filtro pela tag `#ai` mostra tudo o que a IA já tocou.
+1. Reads the transactions with no category that the model hasn't seen, your categories, and examples of how you categorized recent transactions.
+2. Sends the transactions to the model in small groups.
+3. Writes each answer on the transaction itself:
+   - **A category fits:** applies it, flags the transaction with the note `[ai 92%] reason` and adds the tag `#ai`. It is always the best fit from your own list; a low number (under 50%) tells you it's a guess.
+   - **No category fits:** applies nothing and flags with `[ai +] "Suggested name": reason`. The plugin never creates categories: create it if you agree, and apply it.
+   - **No answer:** flags with `[ai ?]` and adds the tag.
 
-A tag é a memória do plugin. Uma transação com a tag nunca é enviada de novo. Para pedir outra sugestão, tire a tag (e a categoria) da transação.
+You review in Securo's **flagged** list: fix the category when it's wrong and clear the flag. Filtering by the `#ai` tag shows everything the model touched.
 
-Ficam de fora: transações divididas em várias categorias, pernas de transferência, ignoradas, despesas compartilhadas de outra pessoa e o principal de financiamento.
+The tag is the plugin's memory. A tagged transaction is never sent again. To ask for another suggestion, remove the tag (and the category) from the transaction.
 
-## Provedor e modelo
+Left out: transactions split across categories, transfer legs, ignored ones, other people's shared expenses and a mortgage payment's principal.
 
-Cada provedor é uma **integração** do plugin. Ao adicionar a conexão, o Securo mostra a lista e você escolhe:
+## Provider and model
 
-| Integração | Chave | Host |
+Each provider is an **integration** of the plugin. When you add the connection, Securo shows the list and you pick one:
+
+| Integration | Key from | Host |
 |---|---|---|
 | OpenRouter | openrouter.ai | `openrouter.ai` |
 | OpenAI | platform.openai.com | `api.openai.com` |
 | Anthropic (Claude) | Claude Console | `api.anthropic.com` |
 | Google Gemini | Google AI Studio | `generativelanguage.googleapis.com` |
 
-O **modelo** é um campo de texto obrigatório, sem valor padrão. Digite o id como o provedor escreve (por exemplo `openai/gpt-...` na OpenRouter). O plugin confere o nome na lista ao vivo do provedor:
+The **model** is a required text field with no default. Type the id as the provider writes it (for example `openai/gpt-...` on OpenRouter). The plugin checks the name against the provider's live list:
 
-- `?` lista os modelos que a sua chave pode usar, os mais novos primeiro. Na OpenRouter vêm com o preço por milhão de tokens (entrada/saída) e só os da OpenAI, Anthropic e Google que aceitam resposta estruturada.
-- `?texto` procura em todos (`?mistral`, `?flash`).
-- Um nome errado devolve os mais parecidos.
+- `?` lists the models your key can use, newest first. On OpenRouter they come with the price per million tokens (input/output), and only those from OpenAI, Anthropic and Google that take structured output.
+- `?text` searches all of them (`?mistral`, `?flash`).
+- A wrong name returns the closest ones.
 
-A lista aparece como erro da rotina, na própria conexão. Corrija o campo em **Editar** e a rotina roda de novo na hora.
+The list shows as the routine's error, on the connection itself. Fix the field in **Edit** and the routine runs again at once.
 
-**Segundo modelo** (opcional): recebe só o que o primeiro não decidiu com confiança, antes de gravar. Use um modelo mais forte do mesmo provedor.
+**Second model** (optional): gets only what the first one didn't decide with confidence, before anything is written. Use a stronger model of the same provider.
 
-### Por que assim
+### Why it is built this way
 
-- **Lista fechada de provedores.** Um plugin só alcança os hosts declarados no manifesto, e quem instala vê e aceita cada um. Não dá para oferecer "qualquer URL compatível com a OpenAI", nem modelos locais (o proxy de saída recusa endereços privados). Para outros modelos (Mistral, DeepSeek, Llama), use a OpenRouter.
-- **Uma integração por provedor**, e não um campo "provedor". O formulário de plugin só tem campos de texto e arquivo; a lista de integrações é a única lista de escolha de verdade que o Securo oferece.
-- **Sem modelo padrão.** Nomes de modelo envelhecem em meses e cada chamada é paga por você. Um padrão embutido quebraria para todos quando o provedor aposentasse o modelo, e gastaria num modelo que você não escolheu.
-- **Uma conexão basta.** Duas conexões funcionam (a segunda encontra a tag da primeira), mas não há motivo para ter mais de uma.
+- **A closed list of providers.** A plugin reaches only the hosts its manifest declares, and whoever installs it sees and accepts each one. "Any OpenAI-compatible URL" can't be offered, nor local models (the egress proxy refuses private addresses). For other models (Mistral, DeepSeek, Llama), use OpenRouter.
+- **One integration per provider**, not a "provider" field. A plugin's form has text and file fields only; the list of integrations is the one real picker Securo offers.
+- **No default model.** Model names age in months and every call is paid by you. A built-in default would break for everyone the day the provider retired it, and would spend on a model you didn't choose.
 
-## Campos
+## Fields
 
-| Campo | Obrigatório | O que é |
+| Field | Required | What it is |
 |---|---|---|
-| Chave de API | sim (segredo) | A chave do provedor escolhido |
-| Modelo | sim | Id do modelo, ou `?` para listar |
-| Segundo modelo | não | Para o que o primeiro não decidir |
-| Tag | não | Marca o que a IA já viu. Padrão `ai`. Só letras, dígitos, `-` e `_` |
-| Máximo por dia | não | Transações enviadas por dia. Padrão 500 |
+| API key | yes (secret) | The chosen provider's key |
+| Model | yes | The model's id, or `?` to list |
+| Second model | no | For what the first can't decide |
+| Tag | no | Marks what the model has seen. Default `ai`. Letters, digits, `-` and `_` only |
+| Per day | no | Transactions sent per day. Default 500 |
+| Daily time | no | `06:00`, or `06:00 -03:00` with a time zone. Empty: every hour |
 
-## Custo
+### Daily time
 
-O plugin não cobra nada; o provedor cobra cada pedido na sua conta. Para o gasto não fugir:
+Without it, the routine runs every hour. With it, it runs once a day: on Securo's first call after that time, so within the hour. The time zone goes with it, as an offset (`-03:00`) or a name (`America/Sao_Paulo`); with none, the time is UTC. **Run now** and saving the connection run at once, at any time.
 
-- Sem transação nova, nenhum pedido é feito.
-- O limite diário vale para os dois modelos somados.
-- Um pedido sem resposta legível é refeito uma vez só; depois a transação fica para você.
-- Se uma rodada inteira falhar (chave, crédito, tempo), a rotina dá erro e o Securo espaça as próximas tentativas.
-- O pedido pede esforço de raciocínio baixo (médio no segundo modelo), quando o modelo aceita.
+## Cost
 
-Use um modelo pequeno e barato como primeiro. Cada pedido leva a lista de categorias, até 150 exemplos e de 15 a 25 transações.
+The plugin charges nothing; the provider bills each request to your account. To keep spending in check:
 
-## Privacidade
+- With no new transaction, no request is made.
+- The daily limit covers both models together.
+- A request with no readable answer is retried once; after that the transaction is left to you.
+- If a whole run fails (key, credit, time), the routine errors and Securo spaces out the next attempts.
+- Requests ask for low reasoning effort (medium on the second model), where the model takes it.
 
-Vão para o provedor escolhido: descrição, data, valor, moeda e tipo de cada transação sem categoria, a categoria informada pelo banco, os nomes das suas categorias e grupos, e descrições de transações já categorizadas (os exemplos). Não vão: notas, nomes de contas, saldos, favorecidos nem nada das outras telas. A descrição de um Pix pode conter o nome de uma pessoa.
+Use a small, cheap model as the first. Each request carries the category list, up to 150 examples and 15 to 25 transactions.
 
-Os quatro hosts aparecem no consentimento da instalação, mas cada conexão só fala com o host do seu provedor.
+## Privacy
 
-## Tempo de execução
+Sent to the provider you chose: the description, date, amount, currency and type of each transaction with no category, the category the bank reported, the names of your categories and groups, and descriptions of transactions you already categorized (the examples). Not sent: notes, account names, balances, payees or anything from other screens. A transfer's description can contain a person's name.
 
-O `plugins-runner` encerra uma chamada depois de `PLUGINS_CALL_TIMEOUT` (60 segundos, se você não mudou). Com 60 segundos, a rotina envia cerca de 60 a 120 transações por rodada e continua na hora seguinte. Para esvaziar uma fila grande mais rápido, ou para usar um modelo lento, ponha `PLUGINS_CALL_TIMEOUT=600` no `.env` do Securo e recrie o `plugins-runner`.
+All four hosts appear in the install preview, but each connection talks only to its own provider's host.
 
-## Instalar
+## Run time
 
-O plugin não está no catálogo público. Com um catálogo privado (o mesmo do plugin Malvo):
+The plugin runner ends a call after `PLUGINS_CALL_TIMEOUT` (60 seconds unless the instance changed it). With 60 seconds a run sends some 60 to 120 transactions and goes on the next hour. To clear a long queue faster, or to use a slow model, set `PLUGINS_CALL_TIMEOUT=600` in Securo's environment for the `plugins-runner` service and recreate it.
 
-```sh
-python build_index.py plugin-index/site /caminho/securo-malvo /caminho/securo-ai-categorizer
-```
+## Install
 
-Depois: Configurações > Plugins > Categorizador por IA > Instalar, e **Adicionar conexão**.
+In **Settings > Plugins**, find "AI categorizer", install it and click **Add connection**. Only the workspace owner can install a plugin with code.
 
-## O que foi testado
+To try a local copy without publishing, see "Test your plugin locally" in [securo-finance/plugins](https://github.com/securo-finance/plugins).
 
-- `python -m pytest`: 53 testes com provedores e Securo simulados.
-- Com `SECURO_BACKEND=/caminho/securo/backend`: o manifesto passa no validador do Securo 0.24 e o plugin é carregado como o runner carrega (`python -I -S host.py`).
-- Uma rodada completa contra a API real do Securo (a suíte de testes do próprio Securo), com o token limitado aos escopos do manifesto.
-- **Ainda não testado contra nenhum provedor real.** Os formatos de pedido seguem a documentação de cada um (dezembro de 2026). A OpenRouter repete o formato que o categorizador anterior já usava.
+## What was tested
 
-## Limites desta versão
+- `python -m pytest`: simulated providers and Securo.
+- With `SECURO_BACKEND=/path/to/securo/backend`: the manifest passes Securo 0.24's validator, the plugin loads the way the runner loads it (`python -I -S host.py`), and runs once against Securo's real API with a token limited to the manifest's scopes.
+- In real use: OpenRouter. OpenAI, Anthropic and Gemini follow each provider's documentation (December 2026) and haven't been used with a real key yet.
 
-- Sem tela própria de aceitar ou recusar: o Securo não deixa um plugin criar páginas. A revisão é pela lista de sinalizadas.
-- Sem API de lotes (a metade do preço, com resposta em até 24 horas).
-- As mensagens de erro são em inglês: o plugin não sabe o idioma de quem está olhando.
+## Limits
 
-## Licença
+- No screen of its own to accept or reject: Securo doesn't let a plugin add pages. Review happens in the flagged list.
+- No batch API (half the price, answers within 24 hours).
+- Error messages are in English: the plugin doesn't know the language of whoever is looking.
 
-AGPL-3.0-only, a mesma do Securo.
+## License
+
+AGPL-3.0-only, the same as Securo.
