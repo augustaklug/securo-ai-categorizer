@@ -103,14 +103,16 @@ class Securo:
             if not items or len(items) < PAGE or seen >= max_rows:
                 return
 
-    def candidates(self, tag: str, limit: int, again: bool = False) -> tuple[list[core.TxLine], dict[str, dict]]:
+    def candidates(
+        self, tag: str, limit: int, again: bool = False, only_again: bool = False
+    ) -> tuple[list[core.TxLine], dict[str, dict]]:
         """Up to `limit` rows with no category that the model hasn't seen, newest first.
 
         Left out: rows split across categories, transfer legs, ignored rows,
         other people's shared expenses and rows Securo categorizes itself.
         Also returns each row as Securo sent it, by id. With `again`, rows the
         model saw and left with no category (its own note still on them) are
-        included once more.
+        included once more; with `only_again`, nothing else is.
         """
         lines: list[core.TxLine] = []
         raw: dict[str, dict] = {}
@@ -123,6 +125,7 @@ class Securo:
                 or tx.get("is_shared")
                 or tx.get("source") in SKIP_SOURCES
                 or (has_tag(tx.get("notes"), tag) and not (again and unanswered(tx, tag)))
+                or (only_again and not has_tag(tx.get("notes"), tag))
             ):
                 continue
             raw[tx["id"]] = tx

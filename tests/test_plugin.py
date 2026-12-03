@@ -79,6 +79,8 @@ def test_rows_an_earlier_version_left_empty_get_one_more_look(plugin, world):
     state = run(plugin)
     assert world.securo.rows["old"]["category_id"] == FOOD and world.securo.rows["old"]["flag_note"].startswith("[ai 40%]")
     assert world.securo.rows["mine"]["category_id"] is None and world.securo.rows["cleared"]["category_id"] is None
+    assert state["probe"] and "looked_again" not in state
+    state = run(plugin, state=state)
     assert state["looked_again"]
     world.securo.add(tx("old2", "LOJA 4", notes="#ai", is_flagged=True, flag_note="[ai ?] de novo"))
     run(plugin, state=state)
@@ -262,3 +264,22 @@ def test_the_second_look_goes_on_until_every_row_was_written(plugin, world):
     ctx = context(daily_limit="3")
     state = run(plugin, ctx)
     assert "looked_again" not in state
+
+
+def test_the_second_look_starts_small_and_stops_when_it_does_not_help(plugin, world):
+    world.securo.add(*[tx(f"o{i}", f"COISA {i}", notes="#ai", is_flagged=True, flag_note="[ai ?] nada") for i in range(40)])
+    world.securo.add(tx("new", "PADARIA"))
+    world.llm.rule("PADARIA", MERCADO)
+    state = run(plugin)
+    assert state["last"]["sent"] == 25 and state["looked_again"] and "stopped" in state["last"]["note"]
+    assert world.securo.rows["new"]["category_id"] is None  # the probe takes only rows seen before
+    state = run(plugin, state=state)
+    assert state["last"]["sent"] == 1 and world.securo.rows["new"]["category_id"] == FOOD
+
+
+def test_the_second_model_respects_the_daily_limit(plugin, world):
+    world.securo.add(*[tx(f"t{i}", f"LOJA {i}") for i in range(10)])
+    world.llm.rule("LOJA", MERCADO, 0.4)
+    state = run(plugin, context(strong_model="openai/gpt-big", daily_limit="12"))
+    assert state["sent_today"] <= 12
+    assert all(world.securo.rows[f"t{i}"]["category_id"] == FOOD for i in range(10))

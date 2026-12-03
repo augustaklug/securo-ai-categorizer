@@ -58,7 +58,9 @@ MAX_ATTEMPTS = 2
 #: Rows remembered as failed once; the oldest are forgotten past this.
 MAX_FAILED = 2000
 #: Changes when a version should look again at rows an earlier one left with no category.
-AGAIN = 2
+AGAIN = 3
+#: The second look starts with this many rows; it goes on only if at least half got a category.
+PROBE = 25
 
 
 class NeedsAuth(Exception):
@@ -146,18 +148,33 @@ class Plugin:
                 raise PluginError("the workspace has no categories to choose from")
             # Once, after an update: rows an earlier version left with no category get another look.
             again = state.get("looked_again") != AGAIN
-            lines, raw = securo.candidates(tag, room, again=again)
+            probe = again and state.get("probe") != AGAIN
+            if probe:
+                # A few of those rows alone first: paying for all of them again
+                # is only worth it if the answers now come out with a category.
+                lines, raw = securo.candidates(tag, min(room, PROBE), again=True, only_again=True)
+                if not lines:
+                    again = probe = False
+                    state["looked_again"] = state["probe"] = AGAIN
+            if not probe:
+                lines, raw = securo.candidates(tag, room, again=again)
             if not lines:
                 state["looked_again"] = AGAIN
                 state["last"] = {"at": today, "sent": 0}
                 return {"state": state}
             examples = securo.examples(tag, {c.id: c.label for c in categories})
-            run = _Run(self, llm, securo, state, tag, model, strong, categories, examples, raw, started)
+            run = _Run(self, llm, securo, state, tag, model, strong, categories, examples, raw, started, limit)
             run.go(lines)
         except SecuroError as exc:
             raise PluginError(str(exc)) from None
         state["last"] = {"at": today, **run.summary()}
-        if again and run.complete and len(lines) < room:
+        if probe:
+            if run.answered:
+                state["probe"] = AGAIN
+                if run.categorized * 2 < run.answered:
+                    state["looked_again"] = AGAIN
+                    state["last"]["note"] = "second look stopped: most rows still came back with no category"
+        elif again and run.complete and len(lines) < room:
             # Only once every such row was written: a run cut short by time or
             # by the daily limit leaves the rest for the next one.
             state["looked_again"] = AGAIN
@@ -212,8 +229,11 @@ class _Run:
     def __init__(
         self, plugin: Plugin, llm: providers.Client, securo: Securo, state: dict, tag: str, model: str,
         strong: Optional[str], categories: list[core.CategoryOption], examples: list[core.Example],
-        raw: dict[str, dict], started: float,
+        raw: dict[str, dict], started: float, limit: int = MAX_DAILY_LIMIT,
     ):
+        self.limit = limit
+        #: Rows waiting for the second model, already counted against the daily limit.
+        self.reserved = 0
         self.plugin, self.llm, self.securo, self.state, self.tag = plugin, llm, securo, state, tag
         self.model, self.strong, self.categories, self.examples, self.raw = model, strong, categories, examples, raw
         seconds = plugin.call_seconds()
@@ -225,6 +245,9 @@ class _Run:
         self.stop = False
         #: Every row of the run was written.
         self.complete = True
+
+    def _room(self) -> int:
+        return self.limit - int(self.state.get("sent_today") or 0) - self.reserved
 
     def _left(self) -> float:
         return self.deadline - self.plugin.clock()
@@ -257,9 +280,11 @@ class _Run:
         """Rows the first model had no confident answer for, sent to the second."""
         if self.stop or self._left() < MIN_REQUEST_SECONDS:
             self.complete = False
+            self.reserved = 0
             return  # not written, so the next run starts them over
         if len(weak) > self.chunk * CONCURRENCY:
             self.complete = False
+        self.reserved = 0
         groups = core.chunks(weak, self.chunk)[:CONCURRENCY]
         timeout = self._left()
         results = list(pool.map(lambda g: self._ask(self.strong, g, "medium", timeout), groups))
@@ -324,7 +349,9 @@ class _Run:
         weak: list[core.TxLine] = []
         done: list[str] = []
         for tx, suggestion in zip(group, suggestions):
-            if not suggestion.confident and not final:
+            if not suggestion.confident and not final and self._room() > 0:
+                # The second model is a billed request too: only while the daily limit has room.
+                self.reserved += 1
                 weak.append(tx)
                 continue
             self._write(tx, suggestion)
