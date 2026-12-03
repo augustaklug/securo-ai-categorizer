@@ -49,13 +49,39 @@ def test_rows_that_are_not_the_models_to_decide_are_left_alone(plugin, world):
     assert [w[1] for w in world.securo.writes if w[0] == "patch"] == ["other-tag"]
 
 
-def test_a_weak_guess_is_not_applied_but_shown(plugin, world):
+def test_a_weak_guess_is_applied_with_its_confidence(plugin, world):
     world.securo.add(tx("a", "LOJA 123"))
     world.llm.rule("LOJA", MERCADO, 0.4)
     state = run(plugin)
     row = world.securo.rows["a"]
-    assert row["category_id"] is None and row["flag_note"] == "[ai ?] Dia a dia > Mercado? (40%) viu LOJA 123"
+    assert row["category_id"] == FOOD and row["is_flagged"] and row["flag_note"] == "[ai 40%] viu LOJA 123"
+    assert state["last"]["categorized"] == 1
+
+
+def test_no_fitting_category_proposes_a_new_one(plugin, world):
+    world.securo.add(tx("a", "REND PAGO APLIC AUT", type="credit"), tx("b", "JUROS X"))
+    world.llm.new.update({"REND": "Rendimentos", "JUROS": "mercado"})
+    state = run(plugin)
+    a, b = world.securo.rows["a"], world.securo.rows["b"]
+    assert a["category_id"] is None and a["flag_note"] == '[ai +] "Rendimentos": viu REND PAGO APLIC AUT'
+    # A "new" category that exists is simply applied.
+    assert b["category_id"] == FOOD
     assert state["last"]["unsure"] == 1
+
+
+def test_rows_an_earlier_version_left_empty_get_one_more_look(plugin, world):
+    world.securo.add(
+        tx("old", "LOJA 1", notes="#ai", is_flagged=True, flag_note="[ai ?] sem ideia"),
+        tx("mine", "LOJA 2", notes="#ai", is_flagged=True, flag_note="ver depois"),
+        tx("cleared", "LOJA 3", notes="#ai"),
+    )
+    world.llm.rule("LOJA", MERCADO, 0.4)
+    state = run(plugin)
+    assert world.securo.rows["old"]["category_id"] == FOOD and world.securo.rows["old"]["flag_note"].startswith("[ai 40%]")
+    assert world.securo.rows["mine"]["category_id"] is None and world.securo.rows["cleared"]["category_id"] is None
+    world.securo.add(tx("old2", "LOJA 4", notes="#ai", is_flagged=True, flag_note="[ai ?] de novo"))
+    run(plugin, state=state)
+    assert world.securo.rows["old2"]["category_id"] is None
 
 
 def test_the_persons_own_flag_note_is_kept(plugin, world):

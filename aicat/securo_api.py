@@ -41,6 +41,11 @@ def has_tag(notes: Optional[str], tag: str) -> bool:
     return any(found.casefold() == wanted for found in _TAG.findall(notes or ""))
 
 
+def own_note(tx: dict, tag: str) -> bool:
+    """The row is flagged with a note the plugin wrote, not one of the person's."""
+    return bool(tx.get("is_flagged")) and str(tx.get("flag_note") or "").startswith(f"[{tag} ")
+
+
 class Securo:
     def __init__(self, api_url: str, token: str, workspace_id: str = "", transport: Transport = urllib_transport):
         if not api_url or not token:
@@ -93,12 +98,14 @@ class Securo:
             if not items or len(items) < PAGE or seen >= max_rows:
                 return
 
-    def candidates(self, tag: str, limit: int) -> tuple[list[core.TxLine], dict[str, dict]]:
+    def candidates(self, tag: str, limit: int, again: bool = False) -> tuple[list[core.TxLine], dict[str, dict]]:
         """Up to `limit` rows with no category that the model hasn't seen, newest first.
 
         Left out: rows split across categories, transfer legs, ignored rows,
         other people's shared expenses and rows Securo categorizes itself.
-        Also returns each row as Securo sent it, by id.
+        Also returns each row as Securo sent it, by id. With `again`, rows the
+        model saw and left with no category (its own note still on them) are
+        included once more.
         """
         lines: list[core.TxLine] = []
         raw: dict[str, dict] = {}
@@ -110,7 +117,7 @@ class Securo:
                 or tx.get("is_ignored")
                 or tx.get("is_shared")
                 or tx.get("source") in SKIP_SOURCES
-                or has_tag(tx.get("notes"), tag)
+                or (has_tag(tx.get("notes"), tag) and not (again and own_note(tx, tag)))
             ):
                 continue
             raw[tx["id"]] = tx
@@ -151,14 +158,14 @@ class Securo:
     # -- writing ------------------------------------------------------------
 
     def apply(self, tx: dict, tag: str, suggestion: core.Suggestion) -> None:
-        """Write one suggestion on its row: the category when the model is confident, and the flag.
+        """Write one suggestion on its row: the category the model chose, and the flag.
 
         A row the person already flagged keeps their note.
         """
         body: dict[str, Any] = {}
-        if suggestion.confident:
+        if suggestion.applies:
             body["category_id"] = suggestion.category_id
-        if not (tx.get("is_flagged") and tx.get("flag_note")):
+        if not (tx.get("is_flagged") and tx.get("flag_note")) or own_note(tx, tag):
             body["is_flagged"] = True
             body["flag_note"] = core.flag_note(tag, suggestion)
         if body:

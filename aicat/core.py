@@ -13,8 +13,9 @@ from typing import Any, Iterable, Optional, Sequence
 #: Examples of the person's own categorized history sent with each request.
 MAX_EXAMPLES = 150
 
-#: Below this the category is not applied: the row is left for the person,
-#: with the model's guess in the note.
+#: Below this the answer counts as unsure: it goes to the second model when
+#: there is one. The category is applied either way, flagged for review, with
+#: the confidence in the note.
 MIN_CONFIDENCE = 0.5
 
 
@@ -55,6 +56,12 @@ class Suggestion:
     category_label: Optional[str]
     confidence: float
     reason: str
+    #: A category the model would create, when none of the list fits.
+    new_category: Optional[str] = None
+
+    @property
+    def applies(self) -> bool:
+        return self.category_id is not None
 
     @property
     def confident(self) -> bool:
@@ -100,14 +107,15 @@ SYSTEM_PROMPT = """You classify one person's bank and card transactions into the
 Rules:
 - Use only categories from the list, written exactly as they appear there.
 - Answer one entry per transaction, with the same number "n".
-- If the description doesn't let you decide, answer "category": null. A wrong category costs more than none.
+- Always choose the category of the list that fits best, even when you are not sure: the person reviews every choice, and "confidence" says how sure you are.
+- Only when no category of the list could reasonably hold the transaction, answer "category": null and put in "new_category" the name of the category you would create for it: short, in the language and style of the list, as "Group > Name" when it belongs in one of the list's groups. Otherwise "new_category" is null.
 - The examples show how this person already classified similar transactions: follow the same judgment.
 - A debit is money that left, a credit is money that came in. An income category doesn't fit an ordinary debit.
 - A move between the person's own accounts, a card bill payment, or money put into or taken out of an investment goes to a category marked (transfer), when a fitting one exists.
-- "confidence" goes from 0 to 1: above 0.9 only when the merchant or the kind of entry is unmistakable.
+- "confidence" goes from 0 to 1: above 0.9 only when the merchant or the kind of entry is unmistakable, below 0.5 when it is a guess.
 - "reason" is one short sentence saying what in the description led to the choice, written in the language of the category names.
 
-Answer with JSON only, in this shape: {"items": [{"n": 1, "category": "...", "confidence": 0.0, "reason": "..."}]}"""
+Answer with JSON only, in this shape: {"items": [{"n": 1, "category": "...", "new_category": null, "confidence": 0.0, "reason": "..."}]}"""
 
 #: The answer's shape, for providers that can hold a model to a JSON schema.
 #: Kept to what every provider's strict mode takes: no numeric bounds, every
@@ -122,10 +130,11 @@ RESPONSE_SCHEMA: dict[str, Any] = {
                 "properties": {
                     "n": {"type": "integer"},
                     "category": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                    "new_category": {"anyOf": [{"type": "string"}, {"type": "null"}]},
                     "confidence": {"type": "number"},
                     "reason": {"type": "string"},
                 },
-                "required": ["n", "category", "confidence", "reason"],
+                "required": ["n", "category", "new_category", "confidence", "reason"],
                 "additionalProperties": False,
             },
         }
@@ -219,12 +228,18 @@ def parse_answer(text: str, tx_ids: Sequence[str], categories: Sequence[Category
             confidence = float(item.get("confidence") or 0)
         except (TypeError, ValueError):
             confidence = 0.0
+        proposed = item.get("new_category")
+        proposed = one_line(proposed, 60) if isinstance(proposed, str) and not category else ""
+        # A "new" category that is in the list after all is just that category.
+        if proposed and index.get(fold(proposed)):
+            category, proposed = index[fold(proposed)], ""
         found[n] = Suggestion(
             transaction_id=tx_ids[n - 1],
             category_id=category.id if category else None,
             category_label=category.label if category else None,
             confidence=max(0.0, min(1.0, confidence)) if category else 0.0,
             reason=one_line(str(item.get("reason") or ""), 300),
+            new_category=proposed or None,
         )
     return [found.get(n) or Suggestion(tx_ids[n - 1], None, None, 0.0, "") for n in range(1, len(tx_ids) + 1)]
 
@@ -232,14 +247,15 @@ def parse_answer(text: str, tx_ids: Sequence[str], categories: Sequence[Category
 def flag_note(tag: str, suggestion: Suggestion) -> str:
     """What the person reads in the flagged list, in at most 500 characters.
 
-    `[ai 92%] reason` for an applied category; `[ai ?] Category? (40%) reason`
-    for a guess too weak to apply; `[ai ?]` alone when the model had none.
-    The prefix is the tag, so it reads the same in any language.
+    `[ai 92%] reason` for an applied category (a low number is a guess);
+    `[ai +] "Name": reason` when no category fits and the model proposes a
+    new one; `[ai ?] reason` when it had nothing. The prefix is the tag and a
+    symbol, so it reads the same in any language.
     """
-    if suggestion.confident:
+    if suggestion.applies:
         text = f"[{tag} {round(suggestion.confidence * 100)}%] {suggestion.reason}"
-    elif suggestion.category_label:
-        text = f"[{tag} ?] {suggestion.category_label}? ({round(suggestion.confidence * 100)}%) {suggestion.reason}"
+    elif suggestion.new_category:
+        text = f'[{tag} +] "{suggestion.new_category}": {suggestion.reason}'
     else:
         text = f"[{tag} ?] {suggestion.reason}"
     return text.strip()[:500]

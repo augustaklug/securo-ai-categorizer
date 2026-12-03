@@ -11,9 +11,9 @@ A cada hora (ou quando você aperta **Executar agora** na conexão), a rotina:
 1. Lê as transações sem categoria que a IA ainda não viu, as suas categorias e exemplos de como você já categorizou transações recentes.
 2. Envia as transações ao modelo em grupos pequenos.
 3. Grava cada resposta na própria transação:
-   - **Com confiança (50% ou mais):** aplica a categoria, sinaliza a transação com a nota `[ai 92%] motivo` e acrescenta a tag `#ai`.
-   - **Em dúvida:** não aplica nada, sinaliza com `[ai ?] Categoria? (40%) motivo` e acrescenta a tag.
-   - **Sem palpite:** sinaliza com `[ai ?]` e acrescenta a tag.
+   - **Categoria encontrada:** aplica a categoria, sinaliza a transação com a nota `[ai 92%] motivo` e acrescenta a tag `#ai`. A categoria é sempre a que melhor serve da sua lista; um número baixo (abaixo de 50%) avisa que é palpite.
+   - **Nenhuma categoria serve:** não aplica nada e sinaliza com `[ai +] "Nome sugerido": motivo`. O plugin não cria categorias: crie-a, se concordar, e aplique.
+   - **Sem resposta:** sinaliza com `[ai ?]` e acrescenta a tag.
 
 Você revisa pela lista de **sinalizadas** do Securo: corrige a categoria que estiver errada e tira a sinalização. O filtro pela tag `#ai` mostra tudo o que a IA já tocou.
 

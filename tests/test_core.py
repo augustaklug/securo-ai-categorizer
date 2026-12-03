@@ -64,6 +64,8 @@ def test_flag_note_says_what_happened():
     weak = core.Suggestion("a", "1", "Dia a dia > Mercado", 0.4, "talvez")
     none = core.Suggestion("a", None, None, 0.0, "")
     assert core.flag_note("ia", sure) == "[ia 92%] padaria"
-    assert core.flag_note("ia", weak) == "[ia ?] Dia a dia > Mercado? (40%) talvez"
+    assert core.flag_note("ia", weak) == "[ia 40%] talvez"
+    new = core.Suggestion("a", None, None, 0.0, "juros", new_category="Renda > Rendimentos")
+    assert core.flag_note("ia", new) == '[ia +] "Renda > Rendimentos": juros'
     assert core.flag_note("ia", none) == "[ia ?]"
     assert len(core.flag_note("ia", core.Suggestion("a", "1", "x", 0.9, "r" * 900))) <= 500

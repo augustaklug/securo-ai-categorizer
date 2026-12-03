@@ -111,6 +111,7 @@ class FakeLLM:
         ]
         self.rules: dict[str, dict[str, tuple[str | None, float]]] = {}
         self.default: tuple[str | None, float] = (None, 0.0)
+        self.new: dict[str, str] = {}  # a word in the description -> the new category the model proposes
         self.requests: list[dict] = []
         self.model_calls = 0
         self.status: dict[str, int] = {}  # per path: an error status to answer with
@@ -150,7 +151,8 @@ class FakeLLM:
         rules = {**self.rules.get("*", {}), **self.rules.get(model, {})}
         for n, description in _numbers(user):
             label, confidence = next((v for word, v in rules.items() if word in description), self.default)
-            items.append({"n": n, "category": label, "confidence": confidence, "reason": f"viu {description}"})
+            proposed = next((v for word, v in self.new.items() if word in description), None)
+            items.append({"n": n, "category": label, "new_category": proposed, "confidence": confidence, "reason": f"viu {description}"})
         text = "not json at all" if model in self.garbage_models else json.dumps({"items": items})
         if self.style == "anthropic":
             return 200, {"content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": text}], "stop_reason": "end_turn"}

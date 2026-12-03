@@ -7,8 +7,9 @@ One run, in order:
 2. Read the categories, the rows with no category the model hasn't seen, and
    how the person classified recent rows (the examples).
 3. Send the rows in small groups, a few at a time. Each answer is written
-   back at once: the category (when the model is confident), a flag with the
-   model's reason, and the tag that marks the row as seen.
+   back at once: the category, a flag with the model's confidence and
+   reason, and the tag that marks the row as seen. When no category fits,
+   the note carries the one the model would create.
 4. With a second model set, rows the first had no confident answer for go to
    it before being written.
 
@@ -56,6 +57,8 @@ MIN_REQUEST_SECONDS = 15.0
 MAX_ATTEMPTS = 2
 #: Rows remembered as failed once; the oldest are forgotten past this.
 MAX_FAILED = 2000
+#: Changes when a version should look again at rows an earlier one left with no category.
+AGAIN = 2
 
 
 class NeedsAuth(Exception):
@@ -141,8 +144,11 @@ class Plugin:
             categories = securo.categories()
             if not categories:
                 raise PluginError("the workspace has no categories to choose from")
-            lines, raw = securo.candidates(tag, room)
+            # Once, after an update: rows an earlier version left with no category get another look.
+            again = state.get("looked_again") != AGAIN
+            lines, raw = securo.candidates(tag, room, again=again)
             if not lines:
+                state["looked_again"] = AGAIN
                 state["last"] = {"at": today, "sent": 0}
                 return {"state": state}
             examples = securo.examples(tag, {c.id: c.label for c in categories})
@@ -151,6 +157,8 @@ class Plugin:
         except SecuroError as exc:
             raise PluginError(str(exc)) from None
         state["last"] = {"at": today, **run.summary()}
+        if again and (not run.sent or run.answered):
+            state["looked_again"] = AGAIN
         if run.sent and not run.answered:
             # Nothing came back: say why, and let Securo back the schedule off
             # rather than pay for the same failure every round. The counters
@@ -318,7 +326,7 @@ class _Run:
 
     def _write(self, tx: core.TxLine, suggestion: core.Suggestion) -> None:
         self.securo.apply(self.raw[tx.id], self.tag, suggestion)
-        if suggestion.confident:
+        if suggestion.applies:
             self.categorized += 1
         else:
             self.unsure += 1
